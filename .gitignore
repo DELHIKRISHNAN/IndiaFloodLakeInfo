@@ -1,8 +1,36 @@
+# Dependencies & builds
 node_modules/
-build/
 dist/
-coverage/
-.DS_Store
+build/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+
+# Environment & secrets
+.env
+.env.local
+
+# Lakehouse & raw data (rebuilt by `make data` and `make pipeline`, never committed)
+lakehouse/warehouse/*.duckdb
+lakehouse/warehouse/*.duckdb.wal
+lakehouse/**/*.parquet
+lakehouse/bronze/raw/*
+!lakehouse/bronze/raw/.gitkeep
+data/raw/imd/
+data/raw/cwc/
+data/raw/*.grd
+data/raw/*.nc
+data/raw/*.csv
+!data/raw/MANIFEST.csv
+exports/*
+!exports/.gitkeep
+
+# dbt artifacts
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# Logs
 *.log
-.env*
-!.env.example
