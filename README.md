@@ -11,7 +11,7 @@ Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary
 ```
 +-----------------------------------+      +------------------------------------+
 | IMD 0.25-deg Rainfall (.grd/.nc)  |      | CWC / India-WRIS River Gauges (CSV)|
-| via imdlib / manual portal export |      | + Curated Flood Events Catalog     |
+| via imdlib / manual portal export |      | + Verified Flood Events CSV        |
 +-----------------+-----------------+      +------------------+-----------------+
                   |                                           |
                   v                                           v
@@ -26,16 +26,16 @@ Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary
 +-------------------------------------------------------------------------------+
 | SILVER LAYER  (dbt staging: stg_rainfall_daily, stg_river_daily, stg_events)  |
 | - Deduplication, India coordinate bounds (6-38N, 68-98E), ocean cell removal  |
-| - Missing values (-999.0 / sensor gaps) mapped strictly to SQL NULL (never 0) |
+| - Missing values (-999.0 / sensor gaps / missing datum) stay strictly NULL    |
 | - Units standardized: mm/day, water level (m above datum), discharge (m3/s)   |
 +---------------------------------------+---------------------------------------+
                                         |
                                         v
 +-------------------------------------------------------------------------------+
-| GOLD LAYER & STAR SCHEMA WAREHOUSE  (DuckDB + Apache Parquet)                 |
+| GOLD LAYER & STAR SCHEMA WAREHOUSE  (dbt marts in DuckDB + Apache Parquet)    |
 | - Dimensions: dim_date, dim_basin, dim_grid, dim_station                      |
-| - Facts: fact_rainfall_grid_daily (cell x day), fact_river_daily (stn x day)  |
-| - Marts: basin daily/monthly rainfall, 3d/7d rolling rain, event peak lag     |
+| - Facts: fact_rainfall_daily (cell x day), fact_river_daily (station x day)   |
+| - Summaries: gold_basin_daily_rainfall, gold_station_warning_days, event lag  |
 +--------------------+------------------------------------+---------------------+
                      |                                    |
                      v                                    v
@@ -50,46 +50,49 @@ Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary
 
 ## 3. Data Sources
 
+> **Current Data Status:** No real IMD or CWC/India-WRIS files are committed in this repository. Raw data is downloaded locally into `data/raw/` (git-ignored) and logged in `data/raw/MANIFEST.csv` when acquired. Unit tests in `tests/fixtures/` use tiny **synthetic unit-test fixtures** solely to verify parser edge cases (`-999.0` → `NULL`, invalid coordinates, duplicates, negative discharge, missing metadata).
+
 | Source | Dataset | Access Mechanism | Licence & Notes |
 |---|---|---|---|
-| **IMD** ([mausam.imd.gov.in](https://mausam.imd.gov.in/)) | 0.25° × 0.25° Daily Gridded Rainfall (All India / Cauvery) | Python `imdlib` (`make data`) or manual NetCDF/CSV upload | IMD Pune open gridded rainfall archive. Sentinel `-999.0` represents missing/ocean cells and is strictly converted to SQL `NULL`. |
-| **CWC / India-WRIS** ([indiawris.gov.in](https://indiawris.gov.in/)) | Daily River Water Level & Discharge at Hydrological Observation Stations | Unclassified CWC download via India-WRIS portal + CSV ingestion | Recorded in `data/raw/MANIFEST.csv`. Daily observation represents the 08:00 IST gauge reading (or daily mean where reported). Gaps are retained as `NULL`. |
-| **Curated Flood Events** (`ingestion/data/historical_flood_events.csv`) | Historical Indian & Cauvery Basin Flood Events (2015–2025) | Hand-curated CSV with official IMD/CWC/NDMA source URLs | Each row links directly to an official agency bulletin or report. |
-
-> **Important Distinction**: The web preview boots with a clearly labelled `SAMPLE_SEED` dataset for immediate UI verification. All real datasets uploaded via the UI or ingested via `make pipeline` are explicitly tagged `USER_UPLOADED_IMD` / `USER_UPLOADED_CWC` and documented in `data/raw/MANIFEST.csv`.
+| **IMD** ([imdpune.gov.in](https://www.imdpune.gov.in/cmpg/Griddata/Rainfall_25_NetCDF.html)) | 0.25° × 0.25° Daily Gridded Rainfall | Python `imdlib` (`make data`) or manual NetCDF/CSV upload | IMD Pune open gridded rainfall archive. Sentinel `-999.0` represents missing/ocean cells and is mapped strictly to SQL `NULL` (never `0`). |
+| **CWC / India-WRIS** ([indiawris.gov.in](https://indiawris.gov.in/)) | Daily River Water Level & Discharge | Unclassified CWC downloads via India-WRIS portal into `data/raw/cwc/` | Record every downloaded file, exact URL, download date, and observation convention (08:00 IST vs daily mean) in `data/raw/MANIFEST.csv`. Missing datum/state/basin values remain SQL `NULL` and are flagged. |
+| **Historical Flood Events** (`ingestion/data/historical_flood_events.csv`) | Verified Indian / Cauvery Flood Events | Manually curated CSV (currently header-only template) | Populate each row only after independently verifying event dates and attaching the specific agency report or news article URL (not a generic homepage). |
 
 ---
 
 ## 4. Key Experimental Results (`make bench`)
 
-Reproduce all three experiments locally after downloading 10 years of IMD data (`make data && make pipeline && make bench`). Outputs are written to `experiments/results/*.json`:
+> **Pending Execution:** None of the three experiments have been run on real 10-year IMD + CWC datasets yet. Populate the lines below **only** from measured outputs generated in `experiments/results/*.json` via `make bench`:
 
-1. **Experiment 1 — Storage & Query Scaling (`experiments/bench_formats.py`)**: Measures storage footprint (MB) and 5-run median latency across CSV, single Parquet, year-partitioned Parquet, and DuckDB Star Schema for `Q1` (basin monthly total), `Q2` (top-10 wettest days), and `Q3` (7-day rolling max for one cell).
-2. **Experiment 2 — Data Quality & Rejects (`experiments/quality_report.py`)**: Audits rejected and flagged records by category (missing `NULL` preservation, duplicates, out-of-bounds coordinates, negative discharge, sensor gaps).
-3. **Experiment 3 — Flood-Event Rainfall-to-Peak Lag (`experiments/event_analysis.py`)**: Evaluates 3-day vs 7-day antecedent basin rainfall against downstream CWC gauge water-level peaks and computes rainfall-to-peak lag in days.
+1. **Experiment 1 — Storage & Query Scaling (`experiments/bench_formats.py`)**: *Pending — run `make data && make pipeline && make bench` to populate CSV vs Parquet vs Partitioned Parquet vs DuckDB Star Schema sizes (MB) and 5-run median latencies (ms).*
+2. **Experiment 2 — Data Quality & Rejects (`experiments/quality_report.py`)**: *Pending — run `make bench` to report exact counts and percentages of rejected/flagged rows per layer and concrete station gap examples.*
+3. **Experiment 3 — Flood-Event Rainfall-to-Peak Lag (`experiments/event_analysis.py`)**: *Pending — run `make bench` after populating verified events in `ingestion/data/historical_flood_events.csv`.*
 
 ---
 
 ## 5. How to Run
 
-### Web Dashboard & Live DuckDB Lakehouse (Node + TypeScript + DuckDB)
-
-```bash
-npm install
-npm run dev
-# Opens IndiaFloodLake on http://localhost:3000
-```
-
-### Python Data Engineering Pipeline (IMD + CWC + dbt + Experiments + HEC-RAS)
+### Python Data Engineering Pipeline (`ingestion/` + `dbt/` + `experiments/` + `hecras/`)
 
 ```bash
 make install     # Install Python dependencies (duckdb, pyarrow, imdlib, dbt-duckdb, pytest)
 make data        # Download real 2014-2024 IMD 0.25-deg rainfall via imdlib into data/raw/imd/
-make pipeline    # Run Bronze ingestion -> dbt staging -> dbt test -> dbt marts -> dbt test
-make test        # Run pytest ingestion tests + dbt schema & quality tests
-make bench       # Run Experiments 1, 2, and 3 and save JSON results
-make hecras      # Export validated HEC-RAS DSS CSV / .u01 boundary files into exports/
+# Place downloaded India-WRIS CWC CSVs in data/raw/cwc/ and record them in data/raw/MANIFEST.csv
+make pipeline    # Run Bronze ingestion -> dbt staging & tests -> dbt marts & tests
+make test        # Run pytest unit tests + dbt schema & custom hydrological tests
+make bench       # Run Experiments 1, 2, and 3 into experiments/results/
+make hecras STATION_ID=<real_cwc_station_id> HECRAS_START=2018-08-01 HECRAS_END=2018-08-31
 ```
+
+### Interactive Web Dashboard (AI Studio / Local Preview)
+
+```bash
+npm install
+npm run dev
+# Runs on http://localhost:3000 (boots with clearly-labelled SAMPLE_SEED data for UI preview until real files are uploaded)
+```
+
+> **Single-Stack Repo Cleanup Note (for Standalone Python Submission):** The `server.ts`, `backend/`, `src/`, `package.json`, and `metadata.json` files power the live AI Studio web preview on port 3000. When publishing a pure Python DEAI submission repo, either point the frontend strictly at the Python-built DuckDB Gold tables (removing `backend/db/seedSampleData.ts` and `metadata.json`) or replace the UI with a read-only Streamlit app querying the dbt marts.
 
 ---
 
@@ -98,29 +101,28 @@ make hecras      # Export validated HEC-RAS DSS CSV / .u01 boundary files into e
 ```text
 IndiaFloodLake/
 ├── Makefile                          # Single-command workflow: data, pipeline, test, bench, hecras
-├── requirements.txt                  # Python 3.11 data engineering stack
-├── package.json                      # Interactive web dashboard + DuckDB Node API
-├── server.ts                         # Express + Vite full-stack server (port 3000)
-├── data/raw/MANIFEST.csv             # Raw source provenance log (raw binaries git-ignored)
+├── requirements.txt                  # Python 3.11 data engineering dependencies
+├── data/raw/MANIFEST.csv             # Blank provenance template (raw downloads are git-ignored)
 ├── ingestion/
 │   ├── imd_rainfall.py               # imdlib download + -999->NULL + partitioned Bronze Parquet + rejects
 │   ├── cwc_river.py                  # India-WRIS CSV -> Bronze Parquet + rejects + SHA-256 idempotency
-│   ├── events.py                     # Curated flood event list -> Bronze Parquet
-│   └── data/historical_flood_events.csv
+│   ├── events.py                     # Flood events CSV -> typed Bronze Parquet
+│   └── data/historical_flood_events.csv  # Header-only template awaiting verified primary-source rows
 ├── dbt/
 │   ├── dbt_project.yml & profiles.yml
-│   ├── models/staging/               # Silver: stg_rainfall_daily, stg_river_daily, stg_flood_events
-│   ├── models/marts/                 # Gold: star schema & gold_event_rainfall_lag
-│   ├── models/schema.yml             # dbt not_null, unique, and referential tests
-│   └── tests/                        # Custom hydrological warning check
+│   ├── models/staging/               # Silver tables: stg_rainfall_daily, stg_river_daily, stg_flood_events
+│   ├── models/marts/                 # Gold tables: dim_date, dim_basin, dim_grid, dim_station,
+│   │                                 #   fact_rainfall_daily, fact_river_daily, gold_basin_daily_rainfall,
+│   │                                 #   gold_station_warning_days, gold_event_rainfall_lag
+│   ├── models/schema.yml             # not_null, unique, relationships, and datum warn tests
+│   └── tests/assert_danger_level_preceded_by_rain.sql
 ├── airflow/dags/
-│   └── indiafloodlake_medallion_dag.py  # Real 9-task Airflow DAG (download -> ingest -> dbt -> HEC-RAS)
-├── hecras/export.py                  # Standalone Gold -> HEC-RAS boundary exporter
+│   └── indiafloodlake_medallion_dag.py  # 9-task Airflow DAG executing real Python/dbt/HEC-RAS steps
+├── hecras/export.py                  # Gold -> HEC-RAS boundary exporter (requires real STATION_ID)
 ├── experiments/                      # bench_formats.py, quality_report.py, event_analysis.py, README.md
-├── backend/                          # TypeScript DuckDB warehouse & REST API powering the web UI
-├── src/                              # React + TypeScript + Recharts + Leaflet 11-module dashboard
-├── tests/                            # pytest unit tests & tiny real-structure fixtures
-└── docs/technical_report.md          # Technical report draft (4-6 page structure)
+├── tests/                            # pytest unit tests & synthetic unit-test fixtures
+├── docs/technical_report.md          # Draft report template (fill metrics only after make bench)
+├── server.ts, backend/, src/         # Live interactive web preview on port 3000
 ```
 
 ---
@@ -129,17 +131,18 @@ IndiaFloodLake/
 
 | Table | Role | Grain / Primary Key | Key Attributes |
 |---|---|---|---|
-| `dim_date` | Dimension | 1 row per calendar day (`date_key`) | `full_date`, `day`, `month`, `year`, `season` (SW/NE Monsoon, Winter, Pre-Monsoon) |
-| `dim_basin` | Dimension | 1 row per river basin (`basin_key`) | `basin_code`, `basin_name`, `state`, `area_sq_km`, `primary_river` |
-| `dim_grid` | Dimension | 1 row per 0.25° IMD cell (`grid_key`) | `latitude`, `longitude`, `grid_resolution`, `district_name`, `basin_key` |
-| `dim_station` | Dimension | 1 row per CWC gauge (`station_key`) | `station_id`, `station_name`, `river_name`, `warning_level_m`, `danger_level_m`, `reference_datum` |
-| `fact_rainfall_grid_daily` | Fact | **Cell × Day** `(date_key, grid_key)` | `basin_key`, `rainfall_mm` (nullable), `data_origin`, `source_quality_flag` |
-| `fact_river_daily` | Fact | **Station × Day** `(date_key, station_key)` | `water_level`, `max_water_level`, `min_water_level`, `discharge`, `observation_count` |
+| `dim_date` | Dimension | 1 row per calendar day (`date_key`) | `full_date`, `day`, `month`, `year`, `season` |
+| `dim_basin` | Dimension | 1 row per basin (`basin_key`) | `basin_code`, `basin_name`, `state` |
+| `dim_grid` | Dimension | 1 row per 0.25° IMD land cell (`grid_key`) | `latitude`, `longitude`, `grid_resolution`, `basin_key` |
+| `dim_station` | Dimension | 1 row per CWC gauge (`station_key`) | `station_id`, `station_name`, `river_name`, `warning_level_m`, `danger_level_m`, `reference_datum`, `datum_missing_flag` |
+| `fact_rainfall_daily` | Fact | **Cell × Day** `(date_key, grid_key)` | `basin_key`, `rainfall_mm` (nullable, never zero-filled) |
+| `fact_river_daily` | Fact | **Station × Day** `(date_key, station_key)` | `water_level`, `discharge`, `observation_count`, `datum_missing_flag` |
 
 ---
 
 ## 8. Limitations and Next Steps
 
-- **Manual CWC/India-WRIS Downloads**: India-WRIS does not offer a stable unauthenticated bulk REST endpoint for all CWC stations; downloads are logged in `data/raw/MANIFEST.csv` and ingested via file upload or `make pipeline`.
-- **Partition Pruning Trade-offs**: Hive partitioning by `year` improves annual and seasonal basin queries but does not accelerate single-grid multi-year window queries (`Q3`), which scan across all year directories unless clustered by `(grid_key, obs_date)`.
-- **Next Steps**: Integrate automated rating-curve verification for stations lacking direct discharge measurements, train surrogate fast flood-inundation models from HEC-RAS 2D outputs, and explore verifiable data provenance anchoring for parametric flood insurance triggers.
+- **Manual CWC/India-WRIS Downloads**: India-WRIS hydrological observations require manual portal download and provenance logging in `data/raw/MANIFEST.csv`.
+- **Basin Polygon Assignment**: `stg_rainfall_daily.sql` currently scopes basin assignment to the Cauvery bounding envelope (`10.0–13.5°N, 75.5–80.0°E`) and leaves all cells outside that box `NULL` rather than mislabelling them. For multi-basin all-India analysis, join official India-WRIS basin boundary shapefiles using DuckDB's `spatial` extension (`ST_Within`).
+- **Missing Metadata & Vertical Datums**: Missing CWC `reference_datum`, `state`, and `basin_code` values are intentionally preserved as `NULL` and flagged (`datum_missing_flag`) so HEC-RAS boundary exports never silently assume an unverified datum.
+- **Next Steps**: Execute 10-year IMD + CWC runs locally via `make data && make pipeline && make bench`, populate verified flood events with primary-source URLs, verify rating curves for stations lacking discharge records, and connect HEC-RAS 2D outputs to fast flood-inundation surrogate modeling.

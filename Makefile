@@ -3,17 +3,21 @@
 PYTHON ?= python3
 START_YEAR ?= 2014
 END_YEAR ?= 2024
+BASIN ?= CAUVERY
+STATION_ID ?=
+HECRAS_START ?= 2018-08-01
+HECRAS_END ?= 2018-08-31
 
 help:
-	@echo "IndiaFloodLake — DEAI Pipeline Commands"
-	@echo "  make install    Install Python dependencies (requirements.txt)"
-	@echo "  make data       Download real IMD 0.25-deg rainfall via imdlib ($(START_YEAR)-$(END_YEAR))"
-	@echo "  make pipeline   Run end-to-end Bronze -> dbt Silver -> dbt Gold -> dbt Tests -> HEC-RAS"
-	@echo "  make test       Run pytest ingestion unit tests and dbt schema tests"
-	@echo "  make bench      Run Experiments 1 (storage/query scaling), 2 (data quality), and 3 (flood lag)"
-	@echo "  make hecras     Export validated HEC-RAS boundary hydrographs from Gold tables"
-	@echo "  make dashboard  Start the interactive IndiaFloodLake web dashboard on port 3000"
-	@echo "  make clean      Remove rebuilt lakehouse DuckDB/Parquet files (keeps raw data untouched)"
+	@echo "IndiaFloodLake — Pipeline & Benchmark Targets"
+	@echo "  make install                                   Install Python dependencies (requirements.txt)"
+	@echo "  make data                                      Download real IMD 0.25-deg rainfall via imdlib ($(START_YEAR)-$(END_YEAR))"
+	@echo "  make pipeline                                  Run Bronze ingestion -> dbt staging/test -> dbt marts/test"
+	@echo "  make test                                      Run pytest unit tests and dbt tests"
+	@echo "  make bench                                     Run Experiments 1, 2, and 3 into experiments/results/"
+	@echo "  make hecras STATION_ID=<cwc_station_id>        Export HEC-RAS boundary series for a real CWC station ID"
+	@echo "  make dashboard                                 Start the web dashboard on port 3000"
+	@echo "  make clean                                     Remove rebuilt DuckDB/Parquet files (keeps data/raw untouched)"
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt
@@ -46,7 +50,11 @@ bench:
 	$(PYTHON) experiments/event_analysis.py
 
 hecras:
-	$(PYTHON) hecras/export.py --basin CAUVERY --station CWC-TN-CAU-04 --start-date 2024-11-20 --end-date 2024-12-15
+	@if [ -z "$(STATION_ID)" ]; then \
+		echo "Error: set STATION_ID=<real_cwc_station_id>, e.g. make hecras STATION_ID=BILIGUNDLU HECRAS_START=2018-08-01 HECRAS_END=2018-08-31"; \
+		exit 1; \
+	fi
+	$(PYTHON) hecras/export.py --basin $(BASIN) --station $(STATION_ID) --start-date $(HECRAS_START) --end-date $(HECRAS_END)
 
 dashboard:
 	npm run dev

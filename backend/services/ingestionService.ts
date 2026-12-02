@@ -24,8 +24,8 @@ export interface ParsedRiverRow {
   station_id: string;
   station_name: string;
   river_name: string;
-  basin_name: string;
-  state: string;
+  basin_name: string | null;
+  state: string | null;
   latitude: number;
   longitude: number;
   timestamp: string;
@@ -34,7 +34,7 @@ export interface ParsedRiverRow {
   discharge_cumecs: number | null;
   warning_level_m: number | null;
   danger_level_m: number | null;
-  datum: string;
+  datum: string | null;
   quality_flag: string;
 }
 
@@ -55,19 +55,16 @@ export interface IngestionValidationPreview {
   sampleRows: Array<Record<string, unknown>>;
 }
 
-function normalizeBasinCode(raw: string | undefined, lat: number, lon: number): string {
+function normalizeBasinCode(raw: string | undefined, lat: number, lon: number): string | null {
   const upper = (raw || '').trim().toUpperCase();
   if (upper.includes('CAUVERY') || upper.includes('KAVERI')) return 'CAUVERY';
   if (upper.includes('VAIGAI')) return 'VAIGAI';
   if (upper.includes('PALAR') || upper.includes('CHENNAI')) return 'PALAR';
   if (upper.includes('KRISHNA')) return 'KRISHNA';
   if (upper.includes('GODAVARI')) return 'GODAVARI';
-  // Geographic fallback for India basins
-  if (lat >= 10.2 && lat <= 12.6 && lon >= 75.2 && lon <= 79.9) return 'CAUVERY';
-  if (lat < 10.2 && lon >= 77.0 && lon <= 79.5) return 'VAIGAI';
-  if (lat > 12.6 && lat <= 13.8 && lon >= 78.5 && lon <= 80.5) return 'PALAR';
-  if (lat > 14.5 && lat <= 17.2) return 'KRISHNA';
-  return 'GODAVARI';
+  // Only assign Cauvery bounding envelope when no explicit basin is supplied; never force outside cells into another basin
+  if (lat >= 10.0 && lat <= 13.5 && lon >= 75.5 && lon <= 80.0) return 'CAUVERY';
+  return null;
 }
 
 function parseNullableNumber(val: unknown): number | null {
@@ -274,7 +271,7 @@ function validateAndParseRows(
         longitude: Number(lon.toFixed(4)),
         rainfall_mm: rain,
         district,
-        basin: normalizeBasinCode(rawBasin, lat, lon),
+        basin: normalizeBasinCode(rawBasin, lat, lon) || 'UNASSIGNED',
         quality_flag: qFlag,
       });
     }
@@ -299,7 +296,8 @@ function validateAndParseRows(
     const stationName = String(pickField(r, ['station_name', 'site_name', 'station']) || '').trim();
     const riverName = String(pickField(r, ['river_name', 'river']) || '').trim();
     const rawBasin = String(pickField(r, ['basin_name', 'basin', 'basin_code']) || '').trim();
-    const state = String(pickField(r, ['state', 'state_name']) || 'Tamil Nadu').trim();
+    const rawState = String(pickField(r, ['state', 'state_name']) || '').trim();
+    const state = rawState || null;
     const lat = parseNullableNumber(pickField(r, ['latitude', 'lat']));
     const lon = parseNullableNumber(pickField(r, ['longitude', 'lon', 'lng']));
     const rawTs = String(pickField(r, ['timestamp', 'obs_timestamp', 'datetime', 'date', 'obs_date']) || '').trim();
@@ -308,8 +306,9 @@ function validateAndParseRows(
     const discharge = parseNullableNumber(pickField(r, ['discharge_cumecs', 'discharge', 'flow_cumecs', 'q_cumecs']));
     const warnLvl = parseNullableNumber(pickField(r, ['warning_level_m', 'warning_level']));
     const dangerLvl = parseNullableNumber(pickField(r, ['danger_level_m', 'danger_level']));
-    const datum = String(pickField(r, ['datum', 'reference_datum']) || 'MSL (m)').trim();
-    const qFlag = String(pickField(r, ['quality_flag', 'flag']) || (level === null ? 'MISSING_OBS' : 'USER_VERIFIED')).trim();
+    const rawDatum = String(pickField(r, ['datum', 'reference_datum']) || '').trim();
+    const datum = rawDatum || null;
+    const qFlag = String(pickField(r, ['quality_flag', 'flag']) || (level === null ? 'MISSING_OBS' : datum === null ? 'DATUM_UNSPECIFIED' : 'USER_VERIFIED')).trim();
 
     if (!stationId || !stationName || !riverName) {
       rejectedRows++;
@@ -517,7 +516,7 @@ export async function executeFileIngestion(
       const month = Number(mStr);
       const day = Number(dStr);
       const dateKey = year * 10000 + month * 100 + day;
-      const basinKey = basinKeyMap.get(row.basin_name) || 1;
+      const basinKey = row.basin_name ? (basinKeyMap.get(row.basin_name) || 1) : 1;
 
       // 1. Bronze insert
       const bronzeId = `BRZ-${crypto.randomBytes(6).toString('hex')}`;

@@ -1,7 +1,7 @@
 """Experiment 3: Flood Event Antecedent Rainfall vs Downstream River Peak Lag.
 
-Compares 3-day and 7-day rolling basin rainfall against downstream CWC gauge
-water-level peaks and computes rainfall-to-peak lag in days per basin and event.
+Compares calendar 3-day and 7-day rolling basin rainfall (without zero-imputation
+or row-count window stretching) against downstream CWC gauge water-level peaks.
 """
 from __future__ import annotations
 
@@ -23,9 +23,15 @@ def run_event_analysis(
                     basin_code,
                     full_date,
                     basin_avg_rainfall_mm AS r0,
-                    rolling_3d_rainfall_mm AS r3d,
-                    SUM(COALESCE(basin_avg_rainfall_mm, 0)) OVER (
-                        PARTITION BY basin_code ORDER BY full_date ROWS BETWEEN 6 PRECEDING AND CURRENT ROW
+                    SUM(basin_avg_rainfall_mm) OVER (
+                        PARTITION BY basin_code
+                        ORDER BY full_date
+                        RANGE BETWEEN INTERVAL 2 DAY PRECEDING AND CURRENT ROW
+                    ) AS r3d,
+                    SUM(basin_avg_rainfall_mm) OVER (
+                        PARTITION BY basin_code
+                        ORDER BY full_date
+                        RANGE BETWEEN INTERVAL 6 DAY PRECEDING AND CURRENT ROW
                     ) AS r7d,
                     peak_station_water_level AS peak_lvl,
                     LAG(basin_avg_rainfall_mm, 1) OVER (PARTITION BY basin_code ORDER BY full_date) AS r_lag1,

@@ -1,43 +1,38 @@
 {{ config(severity = 'warn') }}
 
--- Custom Data Quality Check:
--- Flags (does not fail) any gauge station day reporting above danger level
--- without >= 60 mm 3-day antecedent basin rainfall or a catalogued flood event.
+-- Custom Data Quality Check (warning only, does not halt pipeline):
+-- Flags any gauge station day reporting at or above danger level without either:
+--   (a) >= 60 mm of 3-day calendar antecedent basin rainfall (t-2, t-1, t), OR
+--   (b) a verified historical flood event in stg_flood_events.
+-- Uses dbt ref() for dim_station, fact_river_daily, dim_date, and gold_basin_daily_rainfall.
+-- Never coerces missing rainfall to 0.
 
-WITH rolling_rain AS (
+WITH danger_days AS (
     SELECT
-        obs_date,
-        basin_code,
-        SUM(COALESCE(AVG(rainfall_mm), 0)) OVER (
-            PARTITION BY basin_code
-            ORDER BY obs_date
-            ROWS BETWEEN 3 PRECEDING AND CURRENT ROW
-        ) AS antecedent_3d_rain_mm
-    FROM {{ ref('stg_rainfall_daily') }}
-    GROUP BY obs_date, basin_code
-),
-danger_days AS (
-    SELECT
-        r.station_id,
-        r.basin_code,
-        r.obs_date,
-        r.water_level_m
-    FROM {{ ref('stg_river_daily') }} r
-    JOIN dim_station s ON r.station_id = s.station_id
+        s.station_id,
+        s.basin_code,
+        d.full_date AS obs_date,
+        f.water_level
+    FROM {{ ref('fact_river_daily') }} f
+    INNER JOIN {{ ref('dim_station') }} s ON f.station_key = s.station_key
+    INNER JOIN {{ ref('dim_date') }} d ON f.date_key = d.date_key
     WHERE s.danger_level_m IS NOT NULL
-      AND r.water_level_m >= s.danger_level_m
+      AND f.water_level IS NOT NULL
+      AND f.water_level >= s.danger_level_m
 )
 SELECT
-    d.station_id,
-    d.basin_code,
-    d.obs_date,
-    d.water_level_m,
-    rr.antecedent_3d_rain_mm
-FROM danger_days d
-LEFT JOIN rolling_rain rr
-    ON d.basin_code = rr.basin_code AND d.obs_date = rr.obs_date
+    dd.station_id,
+    dd.basin_code,
+    dd.obs_date,
+    dd.water_level,
+    r.rolling_3d_rain_mm,
+    r.valid_days_in_3d_window
+FROM danger_days dd
+LEFT JOIN {{ ref('gold_basin_daily_rainfall') }} r
+    ON dd.basin_code = r.basin_code
+   AND dd.obs_date = r.full_date
 LEFT JOIN {{ ref('stg_flood_events') }} e
-    ON d.basin_code = e.basin_code
-   AND d.obs_date BETWEEN e.start_date - INTERVAL 2 DAY AND e.end_date + INTERVAL 3 DAY
-WHERE COALESCE(rr.antecedent_3d_rain_mm, 0) < 60.0
+    ON dd.basin_code = e.basin_code
+   AND dd.obs_date BETWEEN e.start_date - INTERVAL 2 DAY AND e.end_date + INTERVAL 3 DAY
+WHERE (r.rolling_3d_rain_mm IS NULL OR r.rolling_3d_rain_mm < 60.0)
   AND e.event_id IS NULL

@@ -94,7 +94,7 @@ export async function initializeSchema(): Promise<void> {
       longitude DOUBLE NOT NULL,
       grid_resolution VARCHAR NOT NULL,
       district_name VARCHAR,
-      basin_code VARCHAR NOT NULL,
+      basin_code VARCHAR,
       rainfall_mm DOUBLE,
       source_quality_flag VARCHAR,
       data_origin VARCHAR NOT NULL,
@@ -106,8 +106,8 @@ export async function initializeSchema(): Promise<void> {
       station_id VARCHAR NOT NULL,
       station_name VARCHAR NOT NULL,
       river_name VARCHAR NOT NULL,
-      basin_code VARCHAR NOT NULL,
-      state_name VARCHAR NOT NULL,
+      basin_code VARCHAR,
+      state_name VARCHAR,
       latitude DOUBLE NOT NULL,
       longitude DOUBLE NOT NULL,
       obs_date DATE NOT NULL,
@@ -155,7 +155,7 @@ export async function initializeSchema(): Promise<void> {
       warning_level_m DOUBLE,
       danger_level_m DOUBLE,
       threshold_verified BOOLEAN DEFAULT FALSE,
-      reference_datum VARCHAR DEFAULT 'MSL (m)'
+      reference_datum VARCHAR
     )`,
     `CREATE TABLE IF NOT EXISTS dim_grid (
       grid_key INTEGER PRIMARY KEY,
@@ -515,10 +515,10 @@ export async function rebuildGoldAndParquet(): Promise<{ goldTablesBuilt: number
         basin_name,
         avg_rainfall_mm,
         max_rainfall_mm,
-        ROUND(SUM(COALESCE(avg_rainfall_mm, 0)) OVER (
+        ROUND(SUM(avg_rainfall_mm) OVER (
           PARTITION BY basin_code
           ORDER BY full_date
-          ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+          RANGE BETWEEN INTERVAL 2 DAY PRECEDING AND CURRENT ROW
         ), 2) AS rolling_3d_rainfall_mm
       FROM gold_daily_rainfall_basin
     ),

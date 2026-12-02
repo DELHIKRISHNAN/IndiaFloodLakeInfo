@@ -1,8 +1,11 @@
 version: 2
 
 models:
+  # ==========================================
+  # SILVER LAYER (STAGING)
+  # ==========================================
   - name: stg_rainfall_daily
-    description: "Silver layer: cleaned, deduplicated IMD 0.25-deg daily rainfall with ocean cells removed and missing values preserved as NULL."
+    description: "Cleaned, deduplicated IMD 0.25-deg daily rainfall with ocean cells removed and missing values preserved as NULL."
     columns:
       - name: obs_date
         tests: [not_null]
@@ -10,21 +13,22 @@ models:
         tests: [not_null]
       - name: longitude
         tests: [not_null]
-      - name: basin_code
-        tests: [not_null]
 
   - name: stg_river_daily
-    description: "Silver layer: cleaned CWC/India-WRIS daily river levels and discharge standardized to metres and m3/s."
+    description: "Cleaned CWC/India-WRIS daily river levels and discharge. Missing basin, state, or datum stay strictly NULL with audit flags."
     columns:
       - name: station_id
         tests: [not_null]
       - name: obs_date
         tests: [not_null]
-      - name: basin_code
-        tests: [not_null]
+      - name: reference_datum
+        tests:
+          - not_null:
+              config:
+                severity: warn
 
   - name: stg_flood_events
-    description: "Silver layer: verified Indian & Cauvery flood events with official report citations."
+    description: "Verified historical flood events populated with primary source URLs."
     columns:
       - name: event_id
         tests: [not_null, unique]
@@ -33,10 +37,88 @@ models:
       - name: end_date
         tests: [not_null]
 
+  # ==========================================
+  # GOLD LAYER (STAR SCHEMA DIMENSIONS & FACTS)
+  # ==========================================
+  - name: dim_date
+    columns:
+      - name: date_key
+        tests: [not_null, unique]
+      - name: full_date
+        tests: [not_null, unique]
+
+  - name: dim_basin
+    columns:
+      - name: basin_key
+        tests: [not_null, unique]
+      - name: basin_code
+        tests: [not_null, unique]
+
+  - name: dim_grid
+    columns:
+      - name: grid_key
+        tests: [not_null, unique]
+      - name: latitude
+        tests: [not_null]
+      - name: longitude
+        tests: [not_null]
+
+  - name: dim_station
+    columns:
+      - name: station_key
+        tests: [not_null, unique]
+      - name: station_id
+        tests: [not_null, unique]
+
+  - name: fact_rainfall_daily
+    description: "Star-schema rainfall fact table at grain (date_key, grid_key)."
+    columns:
+      - name: date_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+      - name: grid_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_grid')
+              field: grid_key
+
+  - name: fact_river_daily
+    description: "Star-schema river gauge fact table at grain (date_key, station_key)."
+    columns:
+      - name: date_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_date')
+              field: date_key
+      - name: station_key
+        tests:
+          - not_null
+          - relationships:
+              to: ref('dim_station')
+              field: station_key
+
+  - name: gold_basin_daily_rainfall
+    columns:
+      - name: full_date
+        tests: [not_null]
+      - name: basin_code
+        tests: [not_null]
+
+  - name: gold_station_warning_days
+    columns:
+      - name: station_id
+        tests: [not_null]
+      - name: year
+        tests: [not_null]
+
   - name: gold_event_rainfall_lag
-    description: "Gold mart: 3-day and 7-day antecedent basin rainfall compared against downstream river stage peaks and rainfall-to-peak lag in days."
     columns:
       - name: event_id
         tests: [not_null]
-      - name: basin_code
+      - name: station_id
         tests: [not_null]
