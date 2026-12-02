@@ -18,12 +18,17 @@ lakehouse/warehouse/*.duckdb.wal
 lakehouse/**/*.parquet
 lakehouse/bronze/raw/*
 !lakehouse/bronze/raw/.gitkeep
+lakehouse/bronze/boundaries/
 data/raw/imd/
 data/raw/cwc/
+data/raw/boundaries/
 data/raw/*.grd
 data/raw/*.nc
 data/raw/*.csv
+data/raw/*.zip
+data/raw/*.geojson
 !data/raw/MANIFEST.csv
+experiments/results/_bench_tmp/
 exports/*
 !exports/.gitkeep
 

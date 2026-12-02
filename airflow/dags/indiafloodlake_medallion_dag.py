@@ -1,10 +1,11 @@
 """Apache Airflow DAG for IndiaFloodLake End-to-End Medallion Pipeline.
 
-Every task executes real Python ingestion, dbt staging/mart builds, dbt tests,
-and HEC-RAS boundary export. Zero count-only or stub tasks.
+Every task executes real Python ingestion, official India-WRIS basin polygon staging,
+dbt staging/mart builds (with DuckDB spatial ST_Within), dbt tests, and HEC-RAS export.
+Zero count-only or stub tasks.
 
 Task graph:
-  download_imd -> [ingest_imd, ingest_cwc, ingest_events]
+  download_imd -> [stage_boundaries, ingest_imd, ingest_cwc, ingest_events]
                -> dbt_run_staging -> dbt_test_staging
                -> dbt_run_marts   -> dbt_test_marts
                -> export_hecras
@@ -32,6 +33,14 @@ DEFAULT_ARGS = {
 def _download_imd(**_ctx):
     from ingestion.imd_rainfall import download_imd_years
     download_imd_years(START_YEAR, END_YEAR, PROJECT_ROOT / "data" / "raw" / "imd")
+
+
+def _stage_boundaries(**_ctx):
+    from ingestion.boundaries import stage_basin_boundaries
+    return stage_basin_boundaries(
+        raw_dir=PROJECT_ROOT / "data" / "raw" / "boundaries",
+        bronze_dir=PROJECT_ROOT / "lakehouse" / "bronze",
+    )
 
 
 def _ingest_imd(**_ctx):
@@ -63,14 +72,15 @@ def _ingest_events(**_ctx):
 
 with DAG(
     dag_id="indiafloodlake_medallion_dag",
-    description="Real end-to-end Bronze -> dbt Silver -> dbt Gold -> HEC-RAS Lakehouse DAG",
+    description="Real end-to-end Bronze -> DuckDB Spatial dbt Silver -> dbt Gold -> HEC-RAS Lakehouse DAG",
     default_args=DEFAULT_ARGS,
     start_date=datetime(2024, 1, 1),
     schedule="@daily",
     catchup=False,
-    tags=["indiafloodlake", "deai", "duckdb", "dbt", "hecras"],
+    tags=["indiafloodlake", "deai", "duckdb", "spatial", "dbt", "hecras"],
 ) as dag:
     t_download_imd = PythonOperator(task_id="download_imd", python_callable=_download_imd)
+    t_stage_boundaries = PythonOperator(task_id="stage_boundaries", python_callable=_stage_boundaries)
     t_ingest_imd = PythonOperator(task_id="ingest_imd", python_callable=_ingest_imd)
     t_ingest_cwc = PythonOperator(task_id="ingest_cwc", python_callable=_ingest_cwc)
     t_ingest_events = PythonOperator(task_id="ingest_events", python_callable=_ingest_events)
@@ -105,6 +115,6 @@ with DAG(
         ),
     )
 
-    t_download_imd >> [t_ingest_imd, t_ingest_cwc, t_ingest_events]
-    [t_ingest_imd, t_ingest_cwc, t_ingest_events] >> t_dbt_run_staging >> t_dbt_test_staging
+    t_download_imd >> [t_stage_boundaries, t_ingest_imd, t_ingest_cwc, t_ingest_events]
+    [t_stage_boundaries, t_ingest_imd, t_ingest_cwc, t_ingest_events] >> t_dbt_run_staging >> t_dbt_test_staging
     t_dbt_test_staging >> t_dbt_run_marts >> t_dbt_test_marts >> t_export_hecras

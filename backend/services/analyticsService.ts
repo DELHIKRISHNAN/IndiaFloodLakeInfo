@@ -474,17 +474,27 @@ export async function getHistoricalFloodAnalysis(params: { basin?: string; start
     [basin]
   );
 
-  // Lag correlation check: rainfall t-0, t-1, t-2, t-3 vs peak river level
+  // Lag correlation check: true calendar rainfall t-0, t-1, t-2, t-3 vs peak river level
   const lagAnalysis = await query<Record<string, unknown>>(
-    `WITH lagged AS (
-       SELECT
-         peak_station_water_level AS lvl,
-         basin_avg_rainfall_mm AS r0,
-         LAG(basin_avg_rainfall_mm, 1) OVER (ORDER BY full_date) AS r1,
-         LAG(basin_avg_rainfall_mm, 2) OVER (ORDER BY full_date) AS r2,
-         LAG(basin_avg_rainfall_mm, 3) OVER (ORDER BY full_date) AS r3
+    `WITH scoped AS (
+       SELECT full_date, peak_station_water_level, basin_avg_rainfall_mm
        FROM gold_rainfall_river_comparison
        WHERE basin_code = ? AND full_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)
+     ),
+     lagged AS (
+       SELECT
+         c.peak_station_water_level AS lvl,
+         c.basin_avg_rainfall_mm AS r0,
+         r1.basin_avg_rainfall_mm AS r1,
+         r2.basin_avg_rainfall_mm AS r2,
+         r3.basin_avg_rainfall_mm AS r3
+       FROM scoped c
+       LEFT JOIN gold_rainfall_river_comparison r1
+         ON r1.basin_code = ? AND r1.full_date = c.full_date - INTERVAL 1 DAY
+       LEFT JOIN gold_rainfall_river_comparison r2
+         ON r2.basin_code = ? AND r2.full_date = c.full_date - INTERVAL 2 DAY
+       LEFT JOIN gold_rainfall_river_comparison r3
+         ON r3.basin_code = ? AND r3.full_date = c.full_date - INTERVAL 3 DAY
      )
      SELECT
        ROUND(CORR(lvl, r0), 3) AS lag_0d_corr,
@@ -492,7 +502,7 @@ export async function getHistoricalFloodAnalysis(params: { basin?: string; start
        ROUND(CORR(lvl, r2), 3) AS lag_2d_corr,
        ROUND(CORR(lvl, r3), 3) AS lag_3d_corr
      FROM lagged`,
-    [basin, startDate, endDate]
+    [basin, startDate, endDate, basin, basin, basin]
   );
 
   return {

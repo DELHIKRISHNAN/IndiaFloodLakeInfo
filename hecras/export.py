@@ -1,8 +1,10 @@
-"""HEC-RAS Boundary Condition Exporter (Gold Layer -> DSS CSV / Unsteady Flow .u01.txt).
+"""HEC-RAS Boundary Condition Exporter (dbt Gold Marts -> DSS CSV / Unsteady Flow .u01.txt).
 
-Strictly distinguishes stage water levels (m) from measured discharge (m3/s),
-validates reference datums, and warns that rainfall hyetographs are valid only for
-HEC-RAS 2D Rain-on-Grid or HEC-HMS routing (never direct 1D channel boundaries).
+Queries the dbt Star Schema (`fact_river_daily`, `dim_station`, `dim_date`,
+`gold_basin_daily_rainfall`). Strictly distinguishes stage water levels (m) from
+measured discharge (m3/s), reads the station's verified vertical datum from `dim_station`
+(refusing to invent a datum when missing unless explicitly passed via `--datum`), and
+labels rainfall hyetographs strictly for HEC-RAS 2D Rain-on-Grid or HEC-HMS routing.
 """
 from __future__ import annotations
 
@@ -20,35 +22,51 @@ def export_hecras_series(
     end_date: str,
     out_dir: Path,
     fmt: str = "csv",
-    datum: str = "MSL (m)",
+    datum_override: str | None = None,
 ) -> Path:
+    if not db_path.exists():
+        raise FileNotFoundError(f"DuckDB warehouse not found at {db_path}. Run `make pipeline` first.")
+
     out_dir.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db_path), read_only=True) as conn:
         rows = conn.execute(
             """
             SELECT
-                CAST(g.full_date AS VARCHAR) AS full_date,
-                g.water_level,
-                g.discharge,
-                b.avg_rainfall_mm,
-                g.station_name,
-                g.river_name
-            FROM gold_daily_river_station g
-            LEFT JOIN gold_daily_rainfall_basin b
-                ON g.full_date = b.full_date AND g.basin_code = b.basin_code
-            WHERE g.basin_code = ?
-              AND g.station_id = ?
-              AND g.full_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)
-            ORDER BY g.full_date ASC
+                CAST(d.full_date AS VARCHAR) AS full_date,
+                f.water_level,
+                f.discharge,
+                r.basin_mean_rain_mm,
+                s.station_name,
+                s.river_name,
+                s.reference_datum
+            FROM fact_river_daily f
+            INNER JOIN dim_station s ON f.station_key = s.station_key
+            INNER JOIN dim_date d ON f.date_key = d.date_key
+            LEFT JOIN gold_basin_daily_rainfall r
+                ON d.full_date = r.full_date AND s.basin_code = r.basin_code
+            WHERE UPPER(COALESCE(s.basin_code, '')) = ?
+              AND s.station_id = ?
+              AND d.full_date BETWEEN CAST(? AS DATE) AND CAST(? AS DATE)
+            ORDER BY d.full_date ASC
             """,
             [basin.upper(), station_id, start_date, end_date],
         ).fetchall()
 
     if not rows:
-        raise ValueError(f"No Gold observations found for station={station_id} in {start_date}..{end_date}")
+        raise ValueError(
+            f"No dbt Gold observations found for basin={basin.upper()}, station={station_id} in {start_date}..{end_date}"
+        )
 
-    station_name = rows[0][4]
-    river_name = rows[0][5]
+    station_name = rows[0][4] or station_id
+    river_name = rows[0][5] or "UNKNOWN_RIVER"
+    verified_datum = datum_override or rows[0][6]
+    if not verified_datum:
+        raise ValueError(
+            f"Station '{station_id}' ({station_name}) has NULL reference_datum in dim_station. "
+            "Refusing to guess a vertical datum for HEC-RAS export. Verify the station's official "
+            "CWC datum and pass `--datum <verified_datum>` explicitly."
+        )
+
     ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     ext = "u01.txt" if fmt == "u01" else "csv"
     out_path = out_dir / f"HECRAS_{basin.upper()}_{station_id}_{ts}.{ext}"
@@ -59,7 +77,7 @@ def export_hecras_series(
             "Program Version=6.41",
             f"Boundary Location={river_name},{station_name},RS_01",
             "Interval=1DAY",
-            f"Vertical Datum={datum}",
+            f"Vertical Datum={verified_datum}",
             f"Stage Hydrograph= {len(rows)}",
             "".join(f"{r[1]:8.2f}" if r[1] is not None else "    NULL" for r in rows),
             f"Flow Hydrograph= {len(rows)}",
@@ -69,13 +87,13 @@ def export_hecras_series(
     else:
         lines = [
             f"# IndiaFloodLake HEC-RAS DSS-Compatible Export ({station_name}, {river_name})",
-            f"# Reference Datum: {datum} | Units: SI (m, m3/s, mm/day) | Interval: 1DAY",
+            f"# Reference Datum: {verified_datum} | Units: SI (m, m3/s, mm/day) | Interval: 1DAY",
             "# WARNING: Stage (m) is distinct from Discharge (m3/s). Rainfall is for 2D Rain-on-Grid / HEC-HMS only.",
             "Date_ISO,Stage_WaterLevel_m,Flow_Discharge_m3s,BasinMean_Precipitation_mm_day,Vertical_Datum",
         ]
-        for d, lvl, q, rain, _, _ in rows:
+        for d, lvl, q, rain, _, _, _ in rows:
             lines.append(
-                f"{d},{'' if lvl is None else lvl},{'' if q is None else q},{'' if rain is None else rain},\"{datum}\""
+                f"{d},{'' if lvl is None else lvl},{'' if q is None else q},{'' if rain is None else rain},\"{verified_datum}\""
             )
         out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -83,14 +101,18 @@ def export_hecras_series(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Export Gold warehouse time series for HEC-RAS")
+    parser = argparse.ArgumentParser(description="Export dbt Gold warehouse time series for HEC-RAS")
     parser.add_argument("--db", type=Path, default=Path("lakehouse/warehouse/indiafloodlake.duckdb"))
     parser.add_argument("--basin", required=True)
     parser.add_argument("--station", required=True)
     parser.add_argument("--start-date", required=True)
     parser.add_argument("--end-date", required=True)
     parser.add_argument("--format", choices=["csv", "u01"], default="csv")
-    parser.add_argument("--datum", default="MSL (m)")
+    parser.add_argument(
+        "--datum",
+        default=None,
+        help="Optional explicit vertical datum override if dim_station.reference_datum is NULL",
+    )
     parser.add_argument("--out-dir", type=Path, default=Path("exports"))
     args = parser.parse_args()
 

@@ -1,4 +1,4 @@
-.PHONY: help install data pipeline dbt-run dbt-test test bench hecras dashboard clean
+.PHONY: help install data boundaries pipeline dbt-run dbt-test test bench hecras dashboard clean clean-ai-studio
 
 PYTHON ?= python3
 START_YEAR ?= 2014
@@ -12,12 +12,14 @@ help:
 	@echo "IndiaFloodLake — Pipeline & Benchmark Targets"
 	@echo "  make install                                   Install Python dependencies (requirements.txt)"
 	@echo "  make data                                      Download real IMD 0.25-deg rainfall via imdlib ($(START_YEAR)-$(END_YEAR))"
-	@echo "  make pipeline                                  Run Bronze ingestion -> dbt staging/test -> dbt marts/test"
+	@echo "  make boundaries                                Stage official India-WRIS/NWIC basin GeoJSON into Bronze"
+	@echo "  make pipeline                                  Run Bronze ingestion + boundaries -> dbt staging/test -> dbt marts/test"
 	@echo "  make test                                      Run pytest unit tests and dbt tests"
 	@echo "  make bench                                     Run Experiments 1, 2, and 3 into experiments/results/"
 	@echo "  make hecras STATION_ID=<cwc_station_id>        Export HEC-RAS boundary series for a real CWC station ID"
-	@echo "  make dashboard                                 Start the web dashboard on port 3000"
+	@echo "  make dashboard                                 Start the read-only Python Streamlit dashboard"
 	@echo "  make clean                                     Remove rebuilt DuckDB/Parquet files (keeps data/raw untouched)"
+	@echo "  make clean-ai-studio                           Remove AI Studio TypeScript preview files for pure-Python GitHub submission"
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt
@@ -25,7 +27,11 @@ install:
 data:
 	$(PYTHON) ingestion/imd_rainfall.py --download-only --start-year $(START_YEAR) --end-year $(END_YEAR)
 
+boundaries:
+	$(PYTHON) ingestion/boundaries.py
+
 pipeline:
+	$(PYTHON) ingestion/boundaries.py
 	$(PYTHON) ingestion/imd_rainfall.py --start-year $(START_YEAR) --end-year $(END_YEAR)
 	$(PYTHON) ingestion/cwc_river.py
 	$(PYTHON) ingestion/events.py
@@ -57,7 +63,10 @@ hecras:
 	$(PYTHON) hecras/export.py --basin $(BASIN) --station $(STATION_ID) --start-date $(HECRAS_START) --end-date $(HECRAS_END)
 
 dashboard:
-	npm run dev
+	streamlit run dashboard/app.py
 
 clean:
-	rm -rf lakehouse/warehouse/*.duckdb* lakehouse/bronze/parquet lakehouse/silver lakehouse/gold dbt/target
+	rm -rf lakehouse/warehouse/*.duckdb* lakehouse/bronze/imd_rain lakehouse/bronze/cwc_river lakehouse/bronze/flood_events lakehouse/bronze/boundaries lakehouse/bronze/rejects dbt/target
+
+clean-ai-studio:
+	bash scripts/strip_ai_studio_preview.sh --apply

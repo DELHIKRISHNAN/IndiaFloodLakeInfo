@@ -1,8 +1,9 @@
 """Curated Historical Indian Flood Events Ingestion (Bronze Layer).
 
-Reads ingestion/data/historical_flood_events.csv (populated only with manually verified
-events and specific report/news URLs — never generic agency homepages) and writes
-a strictly typed Bronze Parquet table even when zero events are staged yet.
+Reads `ingestion/data/historical_flood_events.csv` (populated only with manually verified
+events and specific report/news article URLs — rejects generic agency homepages like
+`https://cwc.gov.in/` or `https://ndma.gov.in/`) and writes a strictly typed Bronze Parquet
+table even when zero events are staged yet.
 """
 from __future__ import annotations
 
@@ -10,6 +11,7 @@ import argparse
 from datetime import datetime, timezone
 import json
 from pathlib import Path
+from urllib.parse import urlparse
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
@@ -31,6 +33,17 @@ EVENTS_SCHEMA = pa.schema(
 )
 
 
+def is_specific_source_url(url: str) -> bool:
+    """Return True only if `url` is an http(s) URL pointing to a specific report/article, not a root homepage."""
+    if not isinstance(url, str) or not url.strip():
+        return False
+    parsed = urlparse(url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return False
+    path = parsed.path.strip("/")
+    return bool(path) or bool(parsed.query)
+
+
 def ingest_flood_events(
     source_csv: Path = Path("ingestion/data/historical_flood_events.csv"),
     bronze_dir: Path = Path("lakehouse/bronze"),
@@ -39,6 +52,17 @@ def ingest_flood_events(
     if len(df) > 0:
         df["start_date"] = pd.to_datetime(df["start_date"], errors="raise").dt.strftime("%Y-%m-%d")
         df["end_date"] = pd.to_datetime(df["end_date"], errors="raise").dt.strftime("%Y-%m-%d")
+        bad_dates = df[df["end_date"] < df["start_date"]]
+        if len(bad_dates) > 0:
+            raise ValueError(f"Flood event rows have end_date < start_date: {bad_dates['event_id'].tolist()}")
+
+        bad_urls = df[~df["official_source_url"].apply(is_specific_source_url)]
+        if len(bad_urls) > 0:
+            raise ValueError(
+                "Each flood event must cite a specific report/news article URL (not a generic homepage): "
+                f"{bad_urls[['event_id', 'official_source_url']].to_dict(orient='records')}"
+            )
+
     df["ingested_at"] = datetime.now(timezone.utc).isoformat()
     df["source_file"] = source_csv.name
 

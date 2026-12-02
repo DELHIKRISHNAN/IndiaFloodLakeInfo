@@ -1,12 +1,20 @@
 -- Silver Layer: Cleaned, typed, deduplicated IMD 0.25-deg daily rainfall
 -- Ocean cells removed (grid cells whose rainfall_mm is NULL across all observed dates).
 -- Missing sensor observations remain SQL NULL (never coerced to 0 mm).
--- Basin assignment: scoped strictly to defined Cauvery bounding box here until
--- India-WRIS basin boundary polygons (GeoJSON/Shapefile) are joined via DuckDB spatial:
---   ST_Within(ST_Point(r.longitude, r.latitude), b.geom)
--- Cells outside defined basins remain NULL (never defaulted to another basin).
+-- Basin assignment uses exact polygon containment via DuckDB's `spatial` extension
+-- (`ST_Within`) against official India-WRIS / NWIC basin polygons staged by
+-- `ingestion/boundaries.py` into `lakehouse/bronze/boundaries/basins.geojson`.
+-- Cells outside every staged basin polygon remain NULL (never defaulted to a rectangle or another basin).
 
-WITH raw_imd AS (
+WITH basin_polygons AS (
+    SELECT
+        UPPER(TRIM(CAST(basin_code AS VARCHAR))) AS basin_code,
+        geom
+    FROM ST_Read('../lakehouse/bronze/boundaries/basins.geojson')
+    WHERE basin_code IS NOT NULL
+      AND geom IS NOT NULL
+),
+raw_imd AS (
     SELECT
         CAST(obs_date AS DATE) AS obs_date,
         ROUND(CAST(latitude AS DOUBLE), 4) AS latitude,
@@ -29,20 +37,25 @@ WITH raw_imd AS (
       AND (rainfall_mm IS NULL OR rainfall_mm IN (-999.0, -9999.0) OR (rainfall_mm >= 0.0 AND rainfall_mm <= 1000.0))
 ),
 land_cells AS (
-    SELECT latitude, longitude
-    FROM raw_imd
-    GROUP BY latitude, longitude
-    HAVING COUNT(rainfall_mm) > 0
+    SELECT
+        r.latitude,
+        r.longitude,
+        MIN(b.basin_code) AS basin_code
+    FROM (
+        SELECT latitude, longitude
+        FROM raw_imd
+        GROUP BY latitude, longitude
+        HAVING COUNT(rainfall_mm) > 0
+    ) r
+    LEFT JOIN basin_polygons b
+        ON ST_Within(ST_Point(r.longitude, r.latitude), b.geom)
+    GROUP BY r.latitude, r.longitude
 )
 SELECT
     r.obs_date,
     r.latitude,
     r.longitude,
-    CASE
-        -- Cauvery basin approximate envelope (replace with India-WRIS polygon ST_Within join once shapefile is staged)
-        WHEN r.latitude BETWEEN 10.0 AND 13.5 AND r.longitude BETWEEN 75.5 AND 80.0 THEN 'CAUVERY'
-        ELSE NULL
-    END AS basin_code,
+    l.basin_code,
     r.rainfall_mm,
     r.ingestion_id,
     r.source_file,

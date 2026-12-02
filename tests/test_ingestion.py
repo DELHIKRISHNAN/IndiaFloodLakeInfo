@@ -1,15 +1,18 @@
-"""Unit tests for IndiaFloodLake Bronze ingestion, validation, NULL preservation, and idempotency.
+"""Unit tests for IndiaFloodLake Bronze ingestion, polygon staging, NULL preservation, URL checks, and idempotency.
 
 Note: Files under tests/fixtures/ are tiny synthetic unit-test fixtures crafted to exercise
 edge cases (-999.0 sentinel, invalid coordinates, duplicates, negative discharge, missing
 metadata/datum) — they are NOT real IMD/CWC observations.
 """
+import json
 from pathlib import Path
 import pandas as pd
 import pytest
 
-from ingestion.imd_rainfall import compute_sha256, validate_imd_dataframe
+from ingestion.boundaries import normalize_basin_code, normalize_basin_geojson
 from ingestion.cwc_river import ingest_cwc_directory, validate_cwc_dataframe
+from ingestion.events import ingest_flood_events, is_specific_source_url
+from ingestion.imd_rainfall import compute_sha256, validate_imd_dataframe
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -111,6 +114,89 @@ def test_cwc_ingestion_is_idempotent_by_checksum(tmp_path: Path):
     second = ingest_cwc_directory(raw_dir=raw_dir, bronze_dir=bronze_dir)
     assert second["files_processed"] == []
     assert second["accepted_rows"] == 0
+
+
+def test_boundary_polygon_normalization_and_spatial_containment(tmp_path: Path):
+    assert normalize_basin_code("Cauvery Basin") == "CAUVERY"
+    assert normalize_basin_code("Kaveri") == "CAUVERY"
+
+    # Small synthetic non-rectangular test polygon to verify DuckDB ST_Within excludes neighbouring cells
+    raw_geojson = tmp_path / "test_basins.geojson"
+    raw_geojson.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {
+                        "type": "Feature",
+                        "properties": {"BA_NAME": "Cauvery"},
+                        "geometry": {
+                            "type": "Polygon",
+                            "coordinates": [[
+                                [75.6, 12.6],
+                                [77.9, 12.6],
+                                [79.8, 11.2],
+                                [79.6, 10.6],
+                                [77.1, 10.8],
+                                [75.6, 12.6],
+                            ]],
+                        },
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    out_geojson = tmp_path / "staged" / "basins.geojson"
+    meta = normalize_basin_geojson(raw_geojson, out_geojson)
+    assert meta["feature_count"] == 1
+    assert meta["basin_codes"] == ["CAUVERY"]
+
+    duckdb = pytest.importorskip("duckdb")
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute("INSTALL spatial; LOAD spatial;")
+    except Exception:
+        pytest.skip("DuckDB spatial extension unavailable offline")
+
+    rows = conn.execute(
+        f"""
+        WITH pts(label, lat, lon) AS (
+            VALUES
+                ('mettur_inside', 11.75, 77.75),
+                ('kerala_west_outside', 10.50, 76.00),
+                ('palar_ne_outside', 12.90, 79.50),
+                ('delhi_far_outside', 30.00, 77.00)
+        ),
+        polys AS (
+            SELECT basin_code, geom FROM ST_Read('{out_geojson}')
+        )
+        SELECT pts.label, polys.basin_code
+        FROM pts
+        LEFT JOIN polys ON ST_Within(ST_Point(pts.lon, pts.lat), polys.geom)
+        ORDER BY pts.label
+        """
+    ).fetchall()
+    result = dict(rows)
+    assert result["mettur_inside"] == "CAUVERY"
+    assert result["kerala_west_outside"] is None
+    assert result["palar_ne_outside"] is None
+    assert result["delhi_far_outside"] is None
+
+
+def test_flood_events_rejects_generic_agency_homepages(tmp_path: Path):
+    assert not is_specific_source_url("https://cwc.gov.in/")
+    assert not is_specific_source_url("https://ndma.gov.in")
+    assert is_specific_source_url("https://pib.gov.in/PressReleasePage.aspx?PRID=12345")
+
+    bad_csv = tmp_path / "bad_events.csv"
+    bad_csv.write_text(
+        "event_id,event_name,basin_code,start_date,end_date,affected_districts,severity,official_source_url,notes\n"
+        "EVT-1,Test Flood,CAUVERY,2018-08-14,2018-08-18,Kodagu,Severe,https://cwc.gov.in/,homepage only\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="specific report/news article URL"):
+        ingest_flood_events(bad_csv, tmp_path / "bronze")
 
 
 def test_sha256_checksum_deterministic():
