@@ -1,4 +1,9 @@
-"""Unit tests for IndiaFloodLake Bronze ingestion, validation, NULL preservation, and idempotency."""
+"""Unit tests for IndiaFloodLake Bronze ingestion, validation, NULL preservation, and idempotency.
+
+Note: Files under tests/fixtures/ are tiny synthetic unit-test fixtures crafted to exercise
+edge cases (-999.0 sentinel, invalid coordinates, duplicates, negative discharge, missing
+metadata/datum) — they are NOT real IMD/CWC observations.
+"""
 from pathlib import Path
 import pandas as pd
 import pytest
@@ -29,6 +34,18 @@ def test_imd_rejects_negative_rainfall_out_of_bounds_bad_date_and_duplicates():
     assert "INVALID_DATE" in reasons
 
 
+def test_imd_cauvery_scope_excludes_outside_cells_like_delhi():
+    df = pd.DataFrame(
+        [
+            {"date": "2018-08-14", "latitude": 30.0, "longitude": 77.0, "rainfall_mm": 25.0},
+            {"date": "2018-08-14", "latitude": 12.25, "longitude": 75.75, "rainfall_mm": 120.0},
+        ]
+    )
+    accepted, _ = validate_imd_dataframe(df, "delhi_check.csv", "TEST-DELHI", cauvery_only=True)
+    assert len(accepted) == 1
+    assert accepted.iloc[0]["latitude"] == pytest.approx(12.25)
+
+
 def test_imd_audit_columns_present():
     df = pd.read_csv(FIXTURES / "imd_sample_extract.csv")
     accepted, _ = validate_imd_dataframe(df, "imd_sample_extract.csv", "TEST-03", cauvery_only=True)
@@ -44,6 +61,28 @@ def test_cwc_preserves_missing_discharge_as_null():
     assert len(musiri) == 1
     assert musiri.iloc[0]["water_level_m"] == pytest.approx(85.20)
     assert pd.isna(musiri.iloc[0]["discharge_cumecs"]), "Missing discharge must stay NULL, never 0 or water_level"
+
+
+def test_cwc_does_not_invent_missing_basin_state_or_datum():
+    df = pd.DataFrame(
+        [
+            {
+                "station_id": "STN-NODATUM",
+                "station_name": "Test Gauge",
+                "river_name": "Cauvery",
+                "latitude": 11.5,
+                "longitude": 77.8,
+                "timestamp": "2018-08-15 08:00:00",
+                "water_level_m": 100.5,
+            }
+        ]
+    )
+    accepted, rejected = validate_cwc_dataframe(df, "no_datum.csv", "TEST-CWC-NULLS")
+    assert len(rejected) == 0
+    assert len(accepted) == 1
+    assert pd.isna(accepted.iloc[0]["basin_name"])
+    assert pd.isna(accepted.iloc[0]["state"])
+    assert pd.isna(accepted.iloc[0]["datum"])
 
 
 def test_cwc_rejects_duplicates_negative_discharge_and_missing_station_id():

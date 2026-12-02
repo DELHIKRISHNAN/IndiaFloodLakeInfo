@@ -11,7 +11,7 @@ clean-targets: ["target", "dbt_packages"]
 
 models:
   indiafloodlake_dbt:
-    silver:
+    staging:
       +materialized: table
-    gold:
+    marts:
       +materialized: table

@@ -60,16 +60,10 @@ def validate_cwc_dataframe(
         if required not in work.columns:
             work[required] = pd.NA
 
-    if "water_level_m" not in work.columns:
-        work["water_level_m"] = pd.NA
-    if "discharge_cumecs" not in work.columns:
-        work["discharge_cumecs"] = pd.NA
-    if "basin_name" not in work.columns:
-        work["basin_name"] = "CAUVERY"
-    if "state" not in work.columns:
-        work["state"] = "Tamil Nadu"
-    if "datum" not in work.columns:
-        work["datum"] = "MSL (m)"
+    # Keep missing hydrological values and metadata strictly NULL (pd.NA); never invent defaults.
+    for nullable_col in ("water_level_m", "discharge_cumecs", "basin_name", "state", "datum", "warning_level_m", "danger_level_m"):
+        if nullable_col not in work.columns:
+            work[nullable_col] = pd.NA
 
     work["obs_ts"] = pd.to_datetime(work["timestamp"], errors="coerce")
     work["obs_date"] = work["obs_ts"].dt.strftime("%Y-%m-%d")
@@ -77,6 +71,8 @@ def validate_cwc_dataframe(
     work["longitude"] = pd.to_numeric(work["longitude"], errors="coerce")
     work["water_level_m"] = pd.to_numeric(work["water_level_m"], errors="coerce")
     work["discharge_cumecs"] = pd.to_numeric(work["discharge_cumecs"], errors="coerce")
+    work["warning_level_m"] = pd.to_numeric(work["warning_level_m"], errors="coerce")
+    work["danger_level_m"] = pd.to_numeric(work["danger_level_m"], errors="coerce")
 
     # Never coerce sentinel gaps to 0
     work.loc[work["water_level_m"].isin([-999.0, -9999.0]), "water_level_m"] = pd.NA

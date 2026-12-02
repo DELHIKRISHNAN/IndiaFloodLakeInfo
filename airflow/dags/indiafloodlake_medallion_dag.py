@@ -94,9 +94,14 @@ with DAG(
     t_export_hecras = BashOperator(
         task_id="export_hecras",
         bash_command=(
-            f"python3 {PROJECT_ROOT}/hecras/export.py "
-            "--basin CAUVERY --station CWC-TN-CAU-04 "
-            "--start-date 2024-11-20 --end-date 2024-12-15"
+            'if [ -z "${HECRAS_STATION_ID:-}" ]; then '
+            'echo "Skipping HEC-RAS export: set HECRAS_STATION_ID env var to a real CWC station ID."; exit 0; '
+            'fi; '
+            f'python3 {PROJECT_ROOT}/hecras/export.py '
+            '--basin "${HECRAS_BASIN:-CAUVERY}" '
+            '--station "${HECRAS_STATION_ID}" '
+            '--start-date "${HECRAS_START_DATE:-2018-08-01}" '
+            '--end-date "${HECRAS_END_DATE:-2018-08-31}"'
         ),
     )
 

@@ -126,10 +126,6 @@ def run_benchmark(
         },
         "storage_mb": sizes_mb,
         "median_latency_ms": timings,
-        "observations": [
-            "Columnar Parquet and DuckDB Star Schema eliminate CSV parsing overhead and read only projected columns.",
-            "Year-partitioned Parquet accelerates single-year filtered queries (Q1) via partition pruning, but offers little benefit for single-cell all-years window scans (Q3) that must touch every year partition.",
-        ],
     }
 
     out_file = out_dir / "experiment1_bench_formats.json"
