@@ -5,3 +5,5 @@ indiafloodlake_duckdb:
       type: duckdb
       path: '../lakehouse/warehouse/indiafloodlake.duckdb'
       threads: 4
+      extensions:
+        - spatial

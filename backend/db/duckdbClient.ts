@@ -515,11 +515,19 @@ export async function rebuildGoldAndParquet(): Promise<{ goldTablesBuilt: number
         basin_name,
         avg_rainfall_mm,
         max_rainfall_mm,
-        ROUND(SUM(avg_rainfall_mm) OVER (
-          PARTITION BY basin_code
-          ORDER BY full_date
-          RANGE BETWEEN INTERVAL 2 DAY PRECEDING AND CURRENT ROW
-        ), 2) AS rolling_3d_rainfall_mm
+        CASE
+          WHEN COUNT(avg_rainfall_mm) OVER (
+            PARTITION BY basin_code
+            ORDER BY full_date
+            RANGE BETWEEN INTERVAL 2 DAY PRECEDING AND CURRENT ROW
+          ) = 3
+          THEN ROUND(SUM(avg_rainfall_mm) OVER (
+            PARTITION BY basin_code
+            ORDER BY full_date
+            RANGE BETWEEN INTERVAL 2 DAY PRECEDING AND CURRENT ROW
+          ), 2)
+          ELSE NULL
+        END AS rolling_3d_rainfall_mm
       FROM gold_daily_rainfall_basin
     ),
     river AS (

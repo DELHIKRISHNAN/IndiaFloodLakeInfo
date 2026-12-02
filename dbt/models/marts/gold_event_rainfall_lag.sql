@@ -1,5 +1,7 @@
--- Gold Mart: Basin rainfall (3-day and 7-day calendar rolling totals) vs downstream station peak & lag
--- Uses calendar RANGE rolling sums from gold_basin_daily_rainfall (never COALESCE(rain, 0), never ROWS window).
+-- Gold Mart: Basin rainfall (strict complete 3-day and 7-day calendar rolling totals)
+-- vs downstream CWC station peak & lag in days.
+-- Partial rolling windows (valid_days_in_3d_window < 3 or valid_days_in_7d_window < 7) are excluded
+-- so missing observations never artificially depress storm accumulation totals.
 
 WITH event_rain_peaks AS (
     SELECT
@@ -8,14 +10,18 @@ WITH event_rain_peaks AS (
         e.basin_code,
         e.start_date,
         e.end_date,
-        ARG_MAX(r.full_date, r.rolling_3d_rain_mm) AS peak_3d_rain_date,
-        MAX(r.rolling_3d_rain_mm) AS max_3d_rain_mm,
-        MAX(r.rolling_7d_rain_mm) AS max_7d_rain_mm
+        ARG_MAX(
+            r.full_date,
+            CASE WHEN r.valid_days_in_3d_window = 3 THEN r.rolling_3d_rain_mm ELSE NULL END
+        ) AS peak_3d_rain_date,
+        MAX(CASE WHEN r.valid_days_in_3d_window = 3 THEN r.rolling_3d_rain_mm ELSE NULL END) AS max_3d_rain_mm,
+        MAX(CASE WHEN r.valid_days_in_7d_window = 7 THEN r.rolling_7d_rain_mm ELSE NULL END) AS max_7d_rain_mm
     FROM {{ ref('stg_flood_events') }} e
     INNER JOIN {{ ref('gold_basin_daily_rainfall') }} r
         ON e.basin_code = r.basin_code
        AND r.full_date BETWEEN e.start_date - INTERVAL 3 DAY AND e.end_date
-    WHERE r.rolling_3d_rain_mm IS NOT NULL
+    WHERE r.valid_days_in_3d_window = 3
+      AND r.rolling_3d_rain_mm IS NOT NULL
     GROUP BY e.event_id, e.event_name, e.basin_code, e.start_date, e.end_date
 ),
 event_river_peaks AS (
