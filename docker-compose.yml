@@ -1,0 +1,17 @@
+services:
+  indiafloodlake:
+    build: .
+    container_name: indiafloodlake_app
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - LAKEHOUSE_DIR=/app/lakehouse
+      - EXPORTS_DIR=/app/exports
+      - MAX_UPLOAD_MB=25
+      - ADMIN_PASSCODE=${ADMIN_PASSCODE:-}
+    volumes:
+      - ./lakehouse:/app/lakehouse
+      - ./exports:/app/exports
+      - ./data:/app/data
+    restart: unless-stopped

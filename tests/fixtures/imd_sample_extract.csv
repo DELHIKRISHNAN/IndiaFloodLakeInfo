@@ -1,0 +1,7 @@
+date,latitude,longitude,rainfall_mm,district,basin
+2018-08-14,12.25,75.75,148.4,Kodagu,CAUVERY
+2018-08-14,12.25,75.75,148.4,Kodagu,CAUVERY
+2018-08-14,11.00,78.75,-999.0,Tiruchirappalli,CAUVERY
+2018-08-14,10.75,79.25,-5.2,Thanjavur,CAUVERY
+2018-08-14,45.00,78.00,12.0,OutOfIndia,CAUVERY
+invalid-date,11.75,78.00,20.0,Salem,CAUVERY

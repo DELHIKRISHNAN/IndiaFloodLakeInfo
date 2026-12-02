@@ -1,0 +1,7 @@
+indiafloodlake_duckdb:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: '../lakehouse/warehouse/indiafloodlake.duckdb'
+      threads: 4

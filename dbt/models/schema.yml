@@ -1,0 +1,42 @@
+version: 2
+
+models:
+  - name: stg_rainfall_daily
+    description: "Silver layer: cleaned, deduplicated IMD 0.25-deg daily rainfall with ocean cells removed and missing values preserved as NULL."
+    columns:
+      - name: obs_date
+        tests: [not_null]
+      - name: latitude
+        tests: [not_null]
+      - name: longitude
+        tests: [not_null]
+      - name: basin_code
+        tests: [not_null]
+
+  - name: stg_river_daily
+    description: "Silver layer: cleaned CWC/India-WRIS daily river levels and discharge standardized to metres and m3/s."
+    columns:
+      - name: station_id
+        tests: [not_null]
+      - name: obs_date
+        tests: [not_null]
+      - name: basin_code
+        tests: [not_null]
+
+  - name: stg_flood_events
+    description: "Silver layer: verified Indian & Cauvery flood events with official report citations."
+    columns:
+      - name: event_id
+        tests: [not_null, unique]
+      - name: start_date
+        tests: [not_null]
+      - name: end_date
+        tests: [not_null]
+
+  - name: gold_event_rainfall_lag
+    description: "Gold mart: 3-day and 7-day antecedent basin rainfall compared against downstream river stage peaks and rainfall-to-peak lag in days."
+    columns:
+      - name: event_id
+        tests: [not_null]
+      - name: basin_code
+        tests: [not_null]
