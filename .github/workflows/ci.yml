@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test-and-dbt-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run pytest unit tests
+        run: pytest tests/ -v
+
+      - name: Prepare Bronze Parquet strictly from tests/fixtures/
+        run: PYTHONPATH=. python scripts/prepare_ci_fixtures.py
+
+      - name: Check DuckDB spatial extension availability
+        id: check_spatial
+        run: |
+          python - <<'EOF'
+          import os, duckdb
+
+          github_output = os.environ["GITHUB_OUTPUT"]
+          try:
+              conn = duckdb.connect(":memory:")
+              conn.execute("INSTALL spatial; LOAD spatial;")
+              conn.close()
+              print("DuckDB spatial extension loaded successfully; running dbt build with --target ci (ST_Within enabled).")
+              target = "ci"
+          except Exception as exc:
+              print(f"WARNING: DuckDB spatial extension could not be downloaded in CI ({exc}).")
+              print("Skipping spatial ST_Within polygon check in CI and running dbt build with --target ci_no_spatial.")
+              target = "ci_no_spatial"
+
+          with open(github_output, "a", encoding="utf-8") as f:
+              f.write(f"dbt_target={target}\n")
+          EOF
+
+      - name: Run dbt build on fixture data only
+        working-directory: dbt
+        env:
+          DBT_BRONZE_DIR: "../tests/fixtures/_ci_bronze"
+        run: |
+          dbt build --profiles-dir . --target "${{ steps.check_spatial.outputs.dbt_target }}"

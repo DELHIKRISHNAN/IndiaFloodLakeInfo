@@ -11,6 +11,6 @@ SELECT
     TRIM(CAST(severity AS VARCHAR)) AS severity,
     TRIM(CAST(official_source_url AS VARCHAR)) AS official_source_url,
     TRIM(CAST(notes AS VARCHAR)) AS notes
-FROM read_parquet('../lakehouse/bronze/flood_events/part.parquet')
+FROM read_parquet('{{ env_var("DBT_BRONZE_DIR", "../lakehouse/bronze") }}/flood_events/part.parquet')
 WHERE event_id IS NOT NULL
   AND CAST(end_date AS DATE) >= CAST(start_date AS DATE)

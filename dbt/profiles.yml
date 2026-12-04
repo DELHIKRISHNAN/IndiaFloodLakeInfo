@@ -7,3 +7,13 @@ indiafloodlake_duckdb:
       threads: 4
       extensions:
         - spatial
+    ci:
+      type: duckdb
+      path: '../lakehouse/warehouse/ci_fixtures.duckdb'
+      threads: 2
+      extensions:
+        - spatial
+    ci_no_spatial:
+      type: duckdb
+      path: '../lakehouse/warehouse/ci_fixtures.duckdb'
+      threads: 2

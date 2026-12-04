@@ -1,4 +1,4 @@
-.PHONY: help install data boundaries pipeline dbt-run dbt-test test bench hecras dashboard clean clean-ai-studio
+.PHONY: help install data boundaries pipeline dbt-run dbt-test test bench hecras dashboard clean
 
 PYTHON ?= python3
 START_YEAR ?= 2014
@@ -15,11 +15,10 @@ help:
 	@echo "  make boundaries                                Stage official India-WRIS/NWIC basin GeoJSON into Bronze"
 	@echo "  make pipeline                                  Run Bronze ingestion + boundaries -> dbt staging/test -> dbt marts/test"
 	@echo "  make test                                      Run pytest unit tests and dbt tests"
-	@echo "  make bench                                     Run Experiments 1, 2, and 3 into experiments/results/"
+	@echo "  make bench                                     Run Experiments 1 (DuckDB + PySpark), 2, and 3 into experiments/results/"
 	@echo "  make hecras STATION_ID=<cwc_station_id>        Export HEC-RAS boundary series for a real CWC station ID"
 	@echo "  make dashboard                                 Start the read-only Python Streamlit dashboard"
 	@echo "  make clean                                     Remove rebuilt DuckDB/Parquet files (keeps data/raw untouched)"
-	@echo "  make clean-ai-studio                           Remove AI Studio TypeScript preview files for pure-Python GitHub submission"
 
 install:
 	$(PYTHON) -m pip install -r requirements.txt
@@ -66,7 +65,4 @@ dashboard:
 	streamlit run dashboard/app.py
 
 clean:
-	rm -rf lakehouse/warehouse/*.duckdb* lakehouse/bronze/imd_rain lakehouse/bronze/cwc_river lakehouse/bronze/flood_events lakehouse/bronze/boundaries lakehouse/bronze/rejects dbt/target
-
-clean-ai-studio:
-	bash scripts/strip_ai_studio_preview.sh --apply
+	rm -rf lakehouse/warehouse/*.duckdb* lakehouse/bronze/imd_rain lakehouse/bronze/cwc_river lakehouse/bronze/flood_events lakehouse/bronze/boundaries lakehouse/bronze/rejects dbt/target tests/fixtures/_ci_bronze

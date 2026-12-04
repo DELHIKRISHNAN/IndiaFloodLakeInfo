@@ -1,17 +1,16 @@
 services:
   indiafloodlake:
     build: .
-    container_name: indiafloodlake_app
+    container_name: indiafloodlake_dashboard
     ports:
-      - "3000:3000"
+      - "8501:8501"
     environment:
-      - NODE_ENV=production
-      - LAKEHOUSE_DIR=/app/lakehouse
-      - EXPORTS_DIR=/app/exports
-      - MAX_UPLOAD_MB=25
-      - ADMIN_PASSCODE=${ADMIN_PASSCODE:-}
+      - INDIAFLOODLAKE_ROOT=/app
+      - IMD_START_YEAR=2014
+      - IMD_END_YEAR=2024
     volumes:
       - ./lakehouse:/app/lakehouse
       - ./exports:/app/exports
       - ./data:/app/data
+      - ./experiments/results:/app/experiments/results
     restart: unless-stopped

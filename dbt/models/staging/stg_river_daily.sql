@@ -31,7 +31,7 @@ WITH raw_cwc AS (
             PARTITION BY NULLIF(TRIM(CAST(station_id AS VARCHAR)), ''), CAST(obs_date AS DATE)
             ORDER BY CAST(ingested_at AS TIMESTAMP) DESC
         ) AS rn
-    FROM read_parquet('../lakehouse/bronze/cwc_river/part.parquet')
+    FROM read_parquet('{{ env_var("DBT_BRONZE_DIR", "../lakehouse/bronze") }}/cwc_river/part.parquet')
     WHERE NULLIF(TRIM(CAST(station_id AS VARCHAR)), '') IS NOT NULL
       AND CAST(latitude AS DOUBLE) BETWEEN 6.0 AND 38.0
       AND CAST(longitude AS DOUBLE) BETWEEN 68.0 AND 98.0

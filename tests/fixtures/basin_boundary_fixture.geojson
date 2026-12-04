@@ -1,0 +1,25 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "BA_NAME": "Cauvery"
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [75.5, 12.2],
+            [75.6, 12.6],
+            [77.9, 12.6],
+            [79.8, 11.2],
+            [79.6, 10.6],
+            [77.1, 10.8],
+            [75.5, 12.2]
+          ]
+        ]
+      }
+    }
+  ]
+}
