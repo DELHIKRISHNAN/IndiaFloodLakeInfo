@@ -1,14 +1,14 @@
-"""Unit tests for IndiaFloodLake Bronze ingestion, polygon staging, NULL preservation, URL checks, and idempotency.
+"""Unit tests for IndiaFloodLake Bronze ingestion, polygon staging, NULL preservation, URL checks, Spark guardrails, and idempotency.
 
 Note: Files under tests/fixtures/ are tiny synthetic unit-test fixtures crafted to exercise
 edge cases (-999.0 sentinel, invalid coordinates, duplicates, negative discharge, missing
-metadata/datum) — they are NOT real IMD/CWC observations.
+metadata/datum, polygon containment) — they are NOT real IMD/CWC observations.
 """
-import json
 from pathlib import Path
 import pandas as pd
 import pytest
 
+from experiments.bench_formats import ensure_java_installed
 from ingestion.boundaries import normalize_basin_code, normalize_basin_geojson
 from ingestion.cwc_river import ingest_cwc_directory, validate_cwc_dataframe
 from ingestion.events import ingest_flood_events, is_specific_source_url
@@ -120,35 +120,8 @@ def test_boundary_polygon_normalization_and_spatial_containment(tmp_path: Path):
     assert normalize_basin_code("Cauvery Basin") == "CAUVERY"
     assert normalize_basin_code("Kaveri") == "CAUVERY"
 
-    # Small synthetic non-rectangular test polygon to verify DuckDB ST_Within excludes neighbouring cells
-    raw_geojson = tmp_path / "test_basins.geojson"
-    raw_geojson.write_text(
-        json.dumps(
-            {
-                "type": "FeatureCollection",
-                "features": [
-                    {
-                        "type": "Feature",
-                        "properties": {"BA_NAME": "Cauvery"},
-                        "geometry": {
-                            "type": "Polygon",
-                            "coordinates": [[
-                                [75.6, 12.6],
-                                [77.9, 12.6],
-                                [79.8, 11.2],
-                                [79.6, 10.6],
-                                [77.1, 10.8],
-                                [75.6, 12.6],
-                            ]],
-                        },
-                    }
-                ],
-            }
-        ),
-        encoding="utf-8",
-    )
     out_geojson = tmp_path / "staged" / "basins.geojson"
-    meta = normalize_basin_geojson(raw_geojson, out_geojson)
+    meta = normalize_basin_geojson(FIXTURES / "basin_boundary_fixture.geojson", out_geojson)
     assert meta["feature_count"] == 1
     assert meta["basin_codes"] == ["CAUVERY"]
 
@@ -156,13 +129,16 @@ def test_boundary_polygon_normalization_and_spatial_containment(tmp_path: Path):
     conn = duckdb.connect(":memory:")
     try:
         conn.execute("INSTALL spatial; LOAD spatial;")
-    except Exception:
-        pytest.skip("DuckDB spatial extension unavailable offline")
+    except Exception as exc:
+        pytest.skip(
+            f"Skipping DuckDB spatial ST_Within test: spatial extension could not be downloaded ({exc})."
+        )
 
     rows = conn.execute(
         f"""
         WITH pts(label, lat, lon) AS (
             VALUES
+                ('kodagu_inside', 12.25, 75.75),
                 ('mettur_inside', 11.75, 77.75),
                 ('kerala_west_outside', 10.50, 76.00),
                 ('palar_ne_outside', 12.90, 79.50),
@@ -178,6 +154,7 @@ def test_boundary_polygon_normalization_and_spatial_containment(tmp_path: Path):
         """
     ).fetchall()
     result = dict(rows)
+    assert result["kodagu_inside"] == "CAUVERY"
     assert result["mettur_inside"] == "CAUVERY"
     assert result["kerala_west_outside"] is None
     assert result["palar_ne_outside"] is None
@@ -197,6 +174,12 @@ def test_flood_events_rejects_generic_agency_homepages(tmp_path: Path):
     )
     with pytest.raises(ValueError, match="specific report/news article URL"):
         ingest_flood_events(bad_csv, tmp_path / "bronze")
+
+
+def test_spark_benchmark_fails_cleanly_when_java_missing(monkeypatch):
+    monkeypatch.setattr("experiments.bench_formats.shutil.which", lambda _name: None)
+    with pytest.raises(RuntimeError, match="Java 17"):
+        ensure_java_installed()
 
 
 def test_sha256_checksum_deterministic():

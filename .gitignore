@@ -29,6 +29,7 @@ data/raw/*.zip
 data/raw/*.geojson
 !data/raw/MANIFEST.csv
 experiments/results/_bench_tmp/
+tests/fixtures/_ci_bronze/
 exports/*
 !exports/.gitkeep
 

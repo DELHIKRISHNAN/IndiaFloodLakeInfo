@@ -1,5 +1,9 @@
 # IndiaFloodLake — Indian Flood and Rainfall Data Lakehouse
 
+[![CI](https://github.com/<OWNER>/IndiaFloodLake/actions/workflows/ci.yml/badge.svg)](https://github.com/<OWNER>/IndiaFloodLake/actions/workflows/ci.yml)
+
+<!-- Replace <OWNER> in the badge URL above with your GitHub username or organisation. -->
+
 ## 1. Problem Statement
 
 Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary) and CWC/India-WRIS (river gauges, manual downloads), in different formats, with gaps and errors. Engineers who build hydraulic models such as HEC-RAS spend days cleaning it by hand. IndiaFloodLake ingests, validates and joins it into one warehouse and exports model-ready series.
@@ -8,7 +12,7 @@ Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary
 
 ## 2. Architecture
 
-```
+```text
 +-----------------------------------+      +------------------------------------+
 | IMD 0.25-deg Rainfall (.grd/.nc)  |      | CWC / India-WRIS River Gauges (CSV)|
 | via imdlib / manual portal export |      | + Official NWIC Basin Polygon (.zip)|
@@ -44,8 +48,8 @@ Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary
                      v                                    v
     +--------------------------------+    +----------------------------------+
     | Read-Only Streamlit Dashboard  |    | HEC-RAS Boundary Export Module   |
-    | dashboard/app.py               |    | Validated Stage (m), Flow (m3/s) |
-    | Queries dbt Gold marts only    |    | Strict verified vertical datum   |
+    | dashboard/app.py               |    | hecras/export.py                 |
+    | Queries dbt Gold marts only    |    | Validated Stage (m), Flow (m3/s) |
     +--------------------------------+    +----------------------------------+
 ```
 
@@ -53,54 +57,88 @@ Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary
 
 ## 3. Data Sources
 
-> **Current Data Status:** No real IMD, India-WRIS CWC, or NWIC basin polygon files are committed in this repository. Raw data is downloaded locally into `data/raw/` (git-ignored) and logged in `data/raw/MANIFEST.csv` when acquired. Unit tests in `tests/fixtures/` use tiny **synthetic unit-test fixtures** solely to verify parser edge cases (`-999.0` → `NULL`, invalid coordinates, duplicates, negative discharge, missing metadata, polygon containment, and URL checks).
+> **Current Data Status:** No real IMD, India-WRIS CWC, or NWIC basin polygon files are committed in this repository. Raw data is downloaded locally into `data/raw/` (git-ignored) and logged in `data/raw/MANIFEST.csv` when acquired. Unit tests and GitHub Actions CI use tiny **synthetic unit-test fixtures** strictly inside `tests/fixtures/` solely to exercise parser edge cases (`-999.0` → `NULL`, invalid coordinates, duplicates, negative discharge, missing metadata, polygon containment, and URL checks).
 
 | Source | Dataset | Access Mechanism | Licence & Notes |
 |---|---|---|---|
 | **IMD** ([imdpune.gov.in](https://www.imdpune.gov.in/cmpg/Griddata/Rainfall_25_NetCDF.html)) | 0.25° × 0.25° Daily Gridded Rainfall | Python `imdlib` (`make data`) into `data/raw/imd/` | IMD Pune open gridded rainfall archive. Sentinel `-999.0` represents missing/ocean cells and is mapped strictly to SQL `NULL` (never `0`). |
-| **NWIC / India-WRIS** ([nwdp.nwic.gov.in](https://nwdp.nwic.gov.in/)) | Official CWC River Basin Polygons (`basin_cwc_GeoJSON.zip`) | Download from National Water Data Portal into `data/raw/boundaries/` | Staged by `make boundaries` (`ingestion/boundaries.py`) and joined in `stg_rainfall_daily.sql` using DuckDB `spatial` (`ST_Within`), excluding neighbouring Kerala/Palar cells. |
+| **NWIC / India-WRIS** ([nwdp.nwic.gov.in](https://nwdp.nwic.gov.in/)) | Official CWC River Basin Polygons (`basin_cwc_GeoJSON.zip`) | Download from National Water Data Portal into `data/raw/boundaries/` | Staged by `make boundaries` (`ingestion/boundaries.py`) and joined in `stg_rainfall_daily.sql` using DuckDB `spatial` (`ST_Within`). |
 | **CWC / India-WRIS** ([indiawris.gov.in](https://indiawris.gov.in/)) | Daily River Water Level & Discharge | Unclassified CWC downloads via India-WRIS portal into `data/raw/cwc/` | Record every downloaded file, exact URL, download date, and observation convention (08:00 IST vs daily mean) in `data/raw/MANIFEST.csv`. Missing datum/state/basin values remain SQL `NULL` and are flagged. |
 | **Historical Flood Events** (`ingestion/data/historical_flood_events.csv`) | Verified Indian / Cauvery Flood Events | Manually curated CSV (currently header-only template) | Populate each row only after independently verifying event dates and attaching a specific report or news article URL (`ingestion/events.py` rejects generic homepages). |
 
 ---
 
-## 4. Key Experimental Results (`make bench`)
+## 4. Key Results
 
-> **Pending Execution:** None of the three experiments have been run on real 10-year IMD + CWC datasets yet. Populate the lines below **only** from measured outputs generated in `experiments/results/*.json` via `make bench`:
+> All entries below are intentionally `[PENDING]` until `make data && make pipeline && make bench` is executed locally on real IMD + NWIC + India-WRIS data. Fill every field directly from the generated JSON file and key path listed in brackets.
 
-1. **Experiment 1 — Storage & Query Scaling (`experiments/bench_formats.py`)**: *Pending — run `make data && make pipeline && make bench` to compare CSV, single Parquet, year-partitioned Parquet, and DuckDB Star Schema on identical queries (`Q1a`, `Q1b`, `Q2`, `Q3`).*
-2. **Experiment 2 — Data Quality & Rejects (`experiments/quality_report.py`)**: *Pending — run `make bench` to audit Bronze rejects, Silver `NULL` counts, cells excluded by polygon `ST_Within`, missing datums, and concrete station gap examples.*
-3. **Experiment 3 — Flood-Event Rainfall-to-Peak Lag (`experiments/event_analysis.py`)**: *Pending — run `make bench` after populating verified events in `ingestion/data/historical_flood_events.csv` (strictly complete windows: `valid_days_in_3d_window = 3` and `valid_days_in_7d_window = 7`).*
+### Experiment 1 — Storage & Query Scaling (DuckDB + Apache Spark)
+
+- **Rows benchmarked**: `[PENDING: from experiments/results/experiment1_bench_formats.json -> rows_benchmarked]`
+- **Single-year filter tested**: `[PENDING: from experiments/results/experiment1_bench_formats.json -> single_year_filter_used]`
+- **SparkSession init time (ms)**: `[PENDING: from experiments/results/experiment1_bench_formats.json -> engines[1].spark_session_init_ms]`
+
+| Storage Layout / Engine | Disk Size (MB) | Q1a All-Years Monthly (ms) | Q1b Single-Year Monthly (ms) | Q2 Top-10 Wettest (ms) | Q3 7-Day Rolling Max (ms) |
+|---|---|---|---|---|---|
+| DuckDB — CSV | `[PENDING: from experiments/results/experiment1_bench_formats.json -> storage_mb.csv]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1a_basin_monthly_total_all_years.csv]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1b_basin_monthly_total_single_year.csv]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q2_top10_wettest_grid_days.csv]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q3_7day_calendar_rolling_max_single_cell.csv]` |
+| DuckDB — Single Parquet | `[PENDING: from experiments/results/experiment1_bench_formats.json -> storage_mb.parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1a_basin_monthly_total_all_years.parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1b_basin_monthly_total_single_year.parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q2_top10_wettest_grid_days.parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q3_7day_calendar_rolling_max_single_cell.parquet]` |
+| DuckDB — Year-Partitioned Parquet | `[PENDING: from experiments/results/experiment1_bench_formats.json -> storage_mb.partitioned_parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1a_basin_monthly_total_all_years.partitioned_parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1b_basin_monthly_total_single_year.partitioned_parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q2_top10_wettest_grid_days.partitioned_parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q3_7day_calendar_rolling_max_single_cell.partitioned_parquet]` |
+| DuckDB — Star Schema | `[PENDING: from experiments/results/experiment1_bench_formats.json -> storage_mb.duckdb_warehouse]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1a_basin_monthly_total_all_years.duckdb_star_schema]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1b_basin_monthly_total_single_year.duckdb_star_schema]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q2_top10_wettest_grid_days.duckdb_star_schema]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q3_7day_calendar_rolling_max_single_cell.duckdb_star_schema]` |
+| PySpark (`local[*]`) — Year-Partitioned Parquet | *(shared `partitioned_parquet`)* | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1a_basin_monthly_total_all_years.pyspark_partitioned_parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q1b_basin_monthly_total_single_year.pyspark_partitioned_parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q2_top10_wettest_grid_days.pyspark_partitioned_parquet]` | `[PENDING: from experiments/results/experiment1_bench_formats.json -> median_latency_ms.Q3_7day_calendar_rolling_max_single_cell.pyspark_partitioned_parquet]` |
+
+### Experiment 2 — Layer-by-Layer Data Quality & Rejects Audit
+
+- **Bronze IMD rejects breakdown**: `[PENDING: from experiments/results/experiment2_quality_report.json -> bronze_rejects.imd_rainfall]`
+- **Bronze CWC rejects breakdown**: `[PENDING: from experiments/results/experiment2_quality_report.json -> bronze_rejects.cwc_river]`
+- **Silver rainfall total rows**: `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_rainfall_audit.total_rows]`
+- **Silver rainfall NULL %**: `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_rainfall_audit.null_rainfall_pct]`
+- **Distinct land cells inside basin polygon / total land cells**: `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_rainfall_audit.cells_inside_basin_polygon]` / `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_rainfall_audit.distinct_land_cells]`
+- **Silver river total rows**: `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_river_audit.total_rows]`
+- **Silver river NULL water level % / NULL discharge %**: `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_river_audit.null_water_level_pct]` / `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_river_audit.null_discharge_pct]`
+- **Silver river missing datum %**: `[PENDING: from experiments/results/experiment2_quality_report.json -> silver_river_audit.missing_datum_pct]`
+- **Largest station gap example**: `[PENDING: from experiments/results/experiment2_quality_report.json -> station_gap_examples[0]]`
+
+### Experiment 3 — Flood-Event Antecedent Rainfall vs Peak Stage Lag (Complete Windows Only)
+
+- **Paired basin rainfall–river days**: `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].paired_days]`
+- **Partial 3-day / 7-day windows excluded**: `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].partial_3d_windows_excluded]` / `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].partial_7d_windows_excluded]`
+- **Calendar lag correlations (t0 / t-1 / t-2 / t-3)**: `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].corr_lag_0d]` / `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].corr_lag_1d]` / `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].corr_lag_2d]` / `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].corr_lag_3d]`
+- **Complete-window rolling correlations (3d / 7d)**: `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].corr_3d_rolling_complete_only]` / `[PENDING: from experiments/results/experiment3_event_analysis.json -> basin_lag_correlations[0].corr_7d_rolling_complete_only]`
+- **Verified flood-event lag records**: `[PENDING: from experiments/results/experiment3_event_analysis.json -> verified_flood_event_lags]`
+
+### How Results Were Produced
+
+- **Command**: `make data && make pipeline && make bench` (5 timed iterations per query; median reported in ms)
+- **OS / Kernel**: `[PENDING]`
+- **CPU**: `[PENDING]`
+- **RAM**: `[PENDING]`
+- **Storage**: `[PENDING]`
+- **Software versions**: Python `[PENDING: from experiments/results/experiment1_bench_formats.json -> environment.python]`, DuckDB `[PENDING: from experiments/results/experiment1_bench_formats.json -> environment.duckdb]`, PySpark `[PENDING: from experiments/results/experiment1_bench_formats.json -> environment.pyspark]`, Java `[PENDING: from experiments/results/experiment1_bench_formats.json -> environment.java]`
 
 ---
 
 ## 5. How to Run
 
-### Python Data Engineering Pipeline (`ingestion/` + `dbt/` + `experiments/` + `hecras/` + `dashboard/`)
+### Prerequisites
+- Python 3.11
+- Java 17 (required by PySpark in Experiment 1)
+
+### Pipeline, Tests, Benchmarks, and Dashboard
 
 ```bash
-make install     # Install Python dependencies (duckdb, pyarrow, imdlib, dbt-duckdb, streamlit, pytest)
+make install     # Install Python dependencies (duckdb, pyarrow, pyspark, imdlib, dbt-duckdb, streamlit, pytest)
 make data        # Download real 2014-2024 IMD 0.25-deg rainfall via imdlib into data/raw/imd/
 # 1. Place official NWIC basin_cwc_GeoJSON.zip in data/raw/boundaries/
 # 2. Place 3+ downloaded Cauvery India-WRIS CWC CSVs in data/raw/cwc/
 # 3. Log all raw downloads in data/raw/MANIFEST.csv and add 8-12 verified events to ingestion/data/historical_flood_events.csv
 make pipeline    # Stage polygons -> Bronze ingestion -> dbt staging & tests -> dbt marts & tests
 make test        # Run pytest unit tests + dbt schema & custom hydrological tests
-make bench       # Run Experiments 1, 2, and 3 into experiments/results/
+make bench       # Run Experiments 1 (DuckDB + PySpark), 2, and 3 into experiments/results/
 make dashboard   # Launch read-only Python Streamlit dashboard over dbt Gold marts
 make hecras STATION_ID=<real_cwc_station_id> HECRAS_START=2018-08-01 HECRAS_END=2018-08-31
 ```
 
-### Pure-Python Submission Clean-Up (When Exporting from AI Studio to GitHub)
-
-The TypeScript/Vite files (`server.ts`, `backend/`, `src/`, `package.json`, `metadata.json`) exist solely to power the live AI Studio web preview. Before pushing your standalone Python DEAI submission to GitHub, preview and strip them in one step:
-
-```bash
-bash scripts/strip_ai_studio_preview.sh          # Dry-run: lists AI Studio files to remove
-make clean-ai-studio                             # Removes TypeScript/preview files -> 100% Python + Streamlit repo
-```
-
-See [`docs/laptop_execution_plan.md`](docs/laptop_execution_plan.md) for the exact step-by-step data acquisition and incremental Git commit schedule.
+See [`docs/laptop_execution_plan.md`](docs/laptop_execution_plan.md) for the step-by-step data acquisition and incremental Git commit schedule.
 
 ---
 
@@ -108,8 +146,11 @@ See [`docs/laptop_execution_plan.md`](docs/laptop_execution_plan.md) for the exa
 
 ```text
 IndiaFloodLake/
+├── .github/workflows/ci.yml          # GitHub Actions CI: Python 3.11, pytest, and fixture-only dbt build
 ├── Makefile                          # Single-command workflow: data, boundaries, pipeline, test, bench, dashboard, hecras
-├── requirements.txt                  # Python 3.11 data engineering + Streamlit dependencies
+├── pyproject.toml                    # Pytest configuration
+├── requirements.txt                  # Python 3.11 data engineering, PySpark, dbt, Airflow, and Streamlit dependencies
+├── Dockerfile & docker-compose.yml   # Python 3.11 + Java 17 + Streamlit container
 ├── data/raw/MANIFEST.csv             # Blank provenance template (raw downloads are git-ignored)
 ├── ingestion/
 │   ├── boundaries.py                 # Official NWIC/India-WRIS GeoJSON/zip -> Bronze polygon GeoJSON
@@ -118,7 +159,7 @@ IndiaFloodLake/
 │   ├── events.py                     # Flood events CSV -> typed Bronze Parquet (rejects generic homepages)
 │   └── data/historical_flood_events.csv  # Header-only template awaiting verified primary-source rows
 ├── dbt/
-│   ├── dbt_project.yml & profiles.yml    # DuckDB adapter with `spatial` extension enabled
+│   ├── dbt_project.yml & profiles.yml    # DuckDB adapter (dev, ci, ci_no_spatial) with `spatial` extension
 │   ├── models/staging/               # Silver tables: stg_rainfall_daily (ST_Within), stg_river_daily, stg_flood_events
 │   ├── models/marts/                 # Gold tables: dim_date, dim_basin, dim_grid, dim_station,
 │   │                                 #   fact_rainfall_daily, fact_river_daily, gold_basin_daily_rainfall,
@@ -130,9 +171,10 @@ IndiaFloodLake/
 ├── airflow/dags/
 │   └── indiafloodlake_medallion_dag.py  # 10-task Airflow DAG executing real Python/spatial/dbt/HEC-RAS steps
 ├── hecras/export.py                  # dbt Gold -> HEC-RAS boundary exporter (strict verified datum check)
-├── experiments/                      # bench_formats.py, quality_report.py, event_analysis.py, README.md
-├── scripts/strip_ai_studio_preview.sh  # One-command cleanup to pure Python + Streamlit repo
-├── tests/                            # pytest unit tests & synthetic unit-test fixtures
+├── experiments/                      # bench_formats.py (DuckDB + PySpark), quality_report.py, event_analysis.py, README.md
+├── scripts/
+│   └── prepare_ci_fixtures.py        # Builds temporary Bronze Parquet strictly from tests/fixtures/ for CI dbt build
+├── tests/                            # pytest unit tests & synthetic unit-test fixtures (CSV + GeoJSON)
 └── docs/                             # technical_report.md & laptop_execution_plan.md
 ```
 

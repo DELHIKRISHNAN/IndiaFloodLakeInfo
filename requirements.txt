@@ -6,6 +6,9 @@ numpy>=1.26.0
 xarray>=2024.6.0
 netCDF4>=1.7.0
 
+# Distributed / Comparative Query Engine (Experiment 1 - requires Java 17)
+pyspark>=3.5.0
+
 # Real Indian Hydrological Data Connectors
 imdlib>=0.1.24
 
@@ -14,10 +17,7 @@ dbt-core>=1.8.0
 dbt-duckdb>=1.8.0
 pytest>=8.3.0
 
-# Optional Python API / Orchestration / Dashboard
-fastapi>=0.115.0
-uvicorn>=0.32.0
-python-multipart>=0.0.12
+# Orchestration & Read-Only Dashboard
 streamlit>=1.39.0
 matplotlib>=3.9.0
 apache-airflow>=2.10.0

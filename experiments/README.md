@@ -2,6 +2,11 @@
 
 > **Status: Not yet executed.** No benchmark numbers exist in this repository yet. Do not cite any speedup, lag, or anomaly percentages until `make data && make pipeline && make bench` has been executed on real IMD, NWIC basin polygon, and CWC/India-WRIS datasets and the resulting JSON files exist in `experiments/results/`.
 
+## Prerequisites
+
+- Python 3.11 with `make install` completed.
+- **Java 17** installed and on `PATH` / `JAVA_HOME` (required by Apache Spark / PySpark in Experiment 1).
+
 ## How to Run
 
 ```bash
@@ -17,18 +22,18 @@ make bench       # Run Experiments 1, 2, and 3 into experiments/results/
 Run the command below on the machine executing `make bench` and paste the verbatim output here:
 
 ```bash
-uname -a && lscpu | grep "Model name" && free -h && python3 --version && python3 -c "import duckdb, pyarrow; print('duckdb', duckdb.__version__, 'pyarrow', pyarrow.__version__)"
+uname -a && lscpu | grep "Model name" && free -h && java -version && python3 --version && python3 -c "import duckdb, pyarrow, pyspark; print('duckdb', duckdb.__version__, 'pyarrow', pyarrow.__version__, 'pyspark', pyspark.__version__)"
 ```
 
 ## Planned Experiments
 
-1. **Experiment 1 (`experiments/bench_formats.py`) — Storage & Query Scaling**
-   - Exports the dbt Star Schema rainfall dataset (`fact_rainfall_daily` joined with `dim_date`, `dim_grid`, `dim_basin`) to uncompressed CSV, single Parquet, and year-partitioned Parquet, and compares disk size (MB) and 5-run median latency (ms) against the DuckDB Star Schema on identical queries:
-     - `Q1a`: Basin monthly total rainfall across all years (full scan)
-     - `Q1b`: Basin monthly total rainfall for a single year (fair partition-pruning test across all 4 layouts)
-     - `Q2`: Top-10 wettest grid-days
-     - `Q3`: 7-day calendar `RANGE` rolling maximum for a single grid cell across all years
-   - Output file: `experiments/results/experiment1_bench_formats.json` *(pending execution)*.
+1. **Experiment 1 (`experiments/bench_formats.py`) — Storage & Query Scaling (DuckDB + Apache Spark)**
+   - Exports the dbt Star Schema rainfall dataset (`fact_rainfall_daily` joined with `dim_date`, `dim_grid`, `dim_basin`) to uncompressed CSV, single Parquet, and year-partitioned Parquet, and compares disk size (MB) and 5-run median latency (ms) across **five configurations** (`duckdb` on CSV, single Parquet, partitioned Parquet, DuckDB Star Schema; plus `pyspark` in `local[*]` mode on the same year-partitioned Parquet) on identical queries:
+     - `Q1a_basin_monthly_total_all_years`: Basin monthly total rainfall across all years (full scan)
+     - `Q1b_basin_monthly_total_single_year`: Basin monthly total rainfall for a single year (partition-pruning test)
+     - `Q2_top10_wettest_grid_days`: Top-10 wettest grid-days
+     - `Q3_7day_calendar_rolling_max_single_cell`: 7-day calendar `RANGE` rolling maximum for a single grid cell across all years
+   - Writes per-engine records with an explicit `"engine"` field (`"duckdb"` or `"pyspark"`) to `experiments/results/experiment1_bench_formats.json` *(pending execution)*.
 
 2. **Experiment 2 (`experiments/quality_report.py`) — Layer-by-Layer Data Quality & Rejects**
    - Audits Bronze rejects (`lakehouse/bronze/rejects/*.parquet`), dbt Silver `NULL` rates, cells excluded outside the India-WRIS basin polygon (`basin_code IS NULL`), missing CWC vertical datums (`datum_missing_flag`), and concrete longest-gap station examples from `fact_river_daily`.

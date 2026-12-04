@@ -1,20 +1,17 @@
 # Laptop Execution & Incremental Git Commit Plan
 
-Use this checklist on your laptop to acquire real data, run the pipeline and experiments, strip the AI Studio preview scaffolding for a single-stack Python submission, and build a clean commit history over several weeks.
+Use this checklist on your laptop to set up Python 3.11 + Java 17, verify CI locally, acquire real data, run the pipeline and experiments, and build a clean commit history over several weeks.
 
 ---
 
-## Step 1 — Clean Up to a Pure Python + Streamlit Stack
+## Step 1 — Set Up Python 3.11 & Java 17 and Verify Tests + Fixture dbt Build
 ```bash
-git clone <your-repo-url> IndiaFloodLake
-cd IndiaFloodLake
-bash scripts/strip_ai_studio_preview.sh           # verify files to remove
-make clean-ai-studio                              # delete AI Studio TypeScript files
-python3 -m venv .venv && source .venv/bin/activate
+python3.11 -m venv .venv && source .venv/bin/activate
 make install
+java -version                      # verify Java 17 is installed for PySpark Experiment 1
 pytest tests/ -v
-git add -A
-git commit -m "chore: switch to single-stack Python + dbt + Streamlit repo"
+PYTHONPATH=. python scripts/prepare_ci_fixtures.py
+cd dbt && DBT_BRONZE_DIR=../tests/fixtures/_ci_bronze dbt build --profiles-dir . --target ci && cd ..
 ```
 
 ## Step 2 — Download Official Basin Polygons & IMD 2014–2024 Rainfall
@@ -40,16 +37,7 @@ git commit -m "chore: switch to single-stack Python + dbt + Streamlit repo"
    ```
 
 ## Step 4 — Verify & Add 8–12 Historical Flood Events (Primary-Source URLs Only)
-Check each event independently and add 8–12 confirmed rows to `ingestion/data/historical_flood_events.csv` with the **direct article or agency report URL** (not a homepage — `ingestion/events.py` enforces this). Good candidates to verify for Cauvery & Tamil Nadu (2014–2024):
-- Aug 2018 Kodagu / Upper Cauvery floods & Mettur surplus release
-- Nov 2018 Cyclone Gaja (Cauvery Delta: Nagapattinam, Thanjavur, Tiruvarur)
-- Aug 2019 Karnataka Cauvery catchment surge & Mettur release
-- Nov 2021 Tamil Nadu Northeast Monsoon floods
-- Aug 2022 Cauvery record seasonal surplus release from Mettur Dam
-- Oct–Nov 2022 Cauvery / Tamil Nadu monsoon high-inflow event
-- Dec 2023 Cyclone Michaung (if neighbouring stations are included)
-- Jul–Aug 2024 Karnataka heavy rains & Mettur 1.70 lakh cusecs release
-- Nov–Dec 2024 Cyclone Fengal (Puducherry / Cuddalore / Cauvery delta edges)
+Check each event independently and add 8–12 confirmed rows to `ingestion/data/historical_flood_events.csv` with the **direct article or agency report URL** (not a homepage — `ingestion/events.py` enforces this).
 
 ```bash
 git add ingestion/data/historical_flood_events.csv
@@ -62,16 +50,15 @@ make pipeline
 make test
 make dashboard   # visually inspect Gold tables in Streamlit
 ```
-Verify in DuckDB that cells in Kerala west-flowing rivers (`10.50°N, 76.00°E`) and Palar (`12.90°N, 79.50°E`) have `basin_code IS NULL` (or their true NWIC basin) and are NOT counted in `CAUVERY`.
 
 ## Step 6 — Run Each Experiment & Commit Measured Results Separately
-Run and inspect each experiment one at a time, committing each JSON artifact and updating the corresponding section in `experiments/README.md`, `README.md`, and `docs/technical_report.md`:
+Run and inspect each experiment one at a time, committing each JSON artifact and replacing the `[PENDING: from ...]` placeholders in `README.md` and `docs/technical_report.md`:
 
-1. **Experiment 1 (Storage & Query Scaling)**:
+1. **Experiment 1 (Storage & Query Scaling — DuckDB + PySpark)**:
    ```bash
    python3 experiments/bench_formats.py
    git add experiments/results/experiment1_bench_formats.json experiments/README.md
-   git commit -m "exp(1): measure CSV vs Parquet vs Partitioned Parquet vs DuckDB Star Schema"
+   git commit -m "exp(1): measure DuckDB formats and PySpark local[*] on partitioned Parquet"
    ```
 2. **Experiment 2 (Data Quality & Rejects Audit)**:
    ```bash

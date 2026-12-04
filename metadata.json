@@ -1,6 +1,0 @@
-{
-  "name": "IndiaFloodLake",
-  "description": "Indian Flood and Rainfall Data Lakehouse Platform — Medallion architecture, DuckDB star-schema warehouse, geospatial monitoring, data quality diagnostics, and HEC-RAS export for Indian river basins.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
-}
