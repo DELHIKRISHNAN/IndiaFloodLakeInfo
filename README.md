@@ -146,7 +146,7 @@ See [`docs/laptop_execution_plan.md`](docs/laptop_execution_plan.md) for the ste
 
 ```text
 IndiaFloodLake/
-├── .github/workflows/ci.yml          # GitHub Actions CI: Python 3.11, pytest, and fixture-only dbt build
+├── ci/github_actions_ci.yml          # GitHub Actions CI workflow (move to .github/workflows/ci.yml from laptop or GitHub UI)
 ├── Makefile                          # Single-command workflow: data, boundaries, pipeline, test, bench, dashboard, hecras
 ├── pyproject.toml                    # Pytest configuration
 ├── requirements.txt                  # Python 3.11 data engineering, PySpark, dbt, Airflow, and Streamlit dependencies
