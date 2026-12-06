@@ -53,6 +53,16 @@ Flood-relevant data in India is spread across IMD (rainfall grids, NetCDF/binary
     +--------------------------------+    +----------------------------------+
 ```
 
+### Application Screenshots (`dashboard/app.py`)
+
+> `[PENDING]`: Capture real screenshots from `make dashboard` after running `make data && make pipeline && make bench` on real IMD + NWIC + India-WRIS data, save them in [`docs/screenshots/`](docs/screenshots/README.md), and uncomment the links below.
+
+<!--
+![Warehouse Overview](docs/screenshots/dashboard_overview.png)
+![Cauvery Basin Rainfall](docs/screenshots/dashboard_rainfall.png)
+![CWC River Gauges](docs/screenshots/dashboard_rivers.png)
+-->
+
 ---
 
 ## 3. Data Sources
@@ -175,7 +185,7 @@ IndiaFloodLake/
 ├── scripts/
 │   └── prepare_ci_fixtures.py        # Builds temporary Bronze Parquet strictly from tests/fixtures/ for CI dbt build
 ├── tests/                            # pytest unit tests & synthetic unit-test fixtures (CSV + GeoJSON)
-└── docs/                             # technical_report.md & laptop_execution_plan.md
+└── docs/                             # technical_report.md, laptop_execution_plan.md & screenshots/
 ```
 
 ---
