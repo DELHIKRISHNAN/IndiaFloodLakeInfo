@@ -83,14 +83,16 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('dim_date')
-              field: date_key
+              arguments:
+                to: ref('dim_date')
+                field: date_key
       - name: grid_key
         tests:
           - not_null
           - relationships:
-              to: ref('dim_grid')
-              field: grid_key
+              arguments:
+                to: ref('dim_grid')
+                field: grid_key
 
   - name: fact_river_daily
     description: "Star-schema river gauge fact table at grain (date_key, station_key)."
@@ -99,14 +101,16 @@ models:
         tests:
           - not_null
           - relationships:
-              to: ref('dim_date')
-              field: date_key
+              arguments:
+                to: ref('dim_date')
+                field: date_key
       - name: station_key
         tests:
           - not_null
           - relationships:
-              to: ref('dim_station')
-              field: station_key
+              arguments:
+                to: ref('dim_station')
+                field: station_key
 
   - name: gold_basin_daily_rainfall
     columns:
