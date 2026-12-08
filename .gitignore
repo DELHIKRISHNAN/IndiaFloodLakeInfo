@@ -40,3 +40,10 @@ dbt/logs/
 
 # Logs
 *.log
+
+# Local-only files (raw xlsx downloads, Bronze checksum registries, tool settings)
+data/raw/nwic_xlsx/
+lakehouse/bronze/*.json
+lakehouse/bronze/boundaries/
+dbt/.user.yml
+.claude/
