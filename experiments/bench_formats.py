@@ -153,12 +153,14 @@ def run_benchmark(
     db_path: Path = Path("lakehouse/warehouse/indiafloodlake.duckdb"),
     out_dir: Path = Path("experiments/results"),
     runs: int = 5,
+    skip_spark: bool = False,
+    skip_spark_reason: str = "skipped by --skip-spark",
 ) -> dict:
     if not db_path.exists():
         raise FileNotFoundError(f"DuckDB warehouse not found at {db_path}. Run `make pipeline` first.")
 
     # Fail fast if Java 17 is missing before exporting large benchmark files
-    java_version = ensure_java_installed()
+    java_version = None if skip_spark else ensure_java_installed()
 
     out_dir.mkdir(parents=True, exist_ok=True)
     work_dir = out_dir / "_bench_tmp"
@@ -306,12 +308,16 @@ def run_benchmark(
     mem.close()
 
     # Fifth engine: Apache Spark (PySpark local[*]) over the same year-partitioned Parquet files
-    spark_timings, pyspark_version, spark_init_ms = run_pyspark_queries(
-        part_dir=part_dir,
-        latest_year=latest_year,
-        sample_grid_key=sample_grid_key,
-        runs=runs,
-    )
+    if skip_spark:
+        # Not measured: never fill in or estimate Spark numbers.
+        spark_timings, pyspark_version, spark_init_ms = {}, None, None
+    else:
+        spark_timings, pyspark_version, spark_init_ms = run_pyspark_queries(
+            part_dir=part_dir,
+            latest_year=latest_year,
+            sample_grid_key=sample_grid_key,
+            runs=runs,
+        )
     for qname, median_ms in spark_timings.items():
         timings[qname]["pyspark_partitioned_parquet"] = median_ms
         results_by_engine.append(
@@ -343,6 +349,8 @@ def run_benchmark(
                 "version": pyspark_version,
                 "master": "local[*]",
                 "spark_session_init_ms": spark_init_ms,
+                "measured": not skip_spark,
+                "not_measured_reason": skip_spark_reason if skip_spark else None,
             },
         ],
         "environment": {
@@ -363,4 +371,13 @@ def run_benchmark(
 
 
 if __name__ == "__main__":
-    print(json.dumps(run_benchmark(), indent=2))
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Experiment 1: storage & query benchmark")
+    parser.add_argument("--runs", type=int, default=5)
+    parser.add_argument("--skip-spark", action="store_true",
+                        help="Benchmark DuckDB layouts only; PySpark is recorded as not measured")
+    parser.add_argument("--skip-spark-reason", default="skipped by --skip-spark")
+    args = parser.parse_args()
+    print(json.dumps(run_benchmark(runs=args.runs, skip_spark=args.skip_spark,
+                                   skip_spark_reason=args.skip_spark_reason), indent=2))

@@ -264,3 +264,26 @@ def test_boundaries_reprojects_declared_projected_crs_to_wgs84(tmp_path: Path):
     ).fetchone()
     assert inside is True
     assert outside is False
+
+
+CI_WAREHOUSE = Path(__file__).resolve().parents[1] / "lakehouse" / "warehouse" / "ci_fixtures.duckdb"
+
+
+@pytest.mark.skipif(not CI_WAREHOUSE.exists(), reason="run `dbt build --target ci` first")
+def test_bench_skip_spark_records_not_measured_without_numbers(tmp_path: Path, monkeypatch):
+    import shutil
+    from experiments import bench_formats
+
+    def _no_java():
+        raise AssertionError("Java must not be required when Spark is skipped")
+
+    monkeypatch.setattr(bench_formats, "ensure_java_installed", _no_java)
+    db = tmp_path / "wh.duckdb"
+    shutil.copy2(CI_WAREHOUSE, db)
+    report = bench_formats.run_benchmark(db_path=db, out_dir=tmp_path / "out", runs=1,
+                                         skip_spark=True, skip_spark_reason="test")
+    spark = next(e for e in report["engines"] if e["engine"] == "pyspark")
+    assert spark["measured"] is False and spark["not_measured_reason"] == "test"
+    assert spark["spark_session_init_ms"] is None
+    assert all(r["engine"] == "duckdb" for r in report["results_by_engine"])
+    assert all("pyspark_partitioned_parquet" not in q for q in report["median_latency_ms"].values())

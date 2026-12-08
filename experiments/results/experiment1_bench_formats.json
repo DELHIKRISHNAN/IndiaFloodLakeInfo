@@ -1,0 +1,158 @@
+{
+  "experiment": "Experiment 1 \u2014 Storage & Query Scaling Benchmark (DuckDB + PySpark)",
+  "rows_benchmarked": 1048698,
+  "single_year_filter_used": 2024,
+  "sample_grid_key_used": 19,
+  "iterations_per_query": 5,
+  "engines": [
+    {
+      "engine": "duckdb",
+      "version": "1.5.6"
+    },
+    {
+      "engine": "pyspark",
+      "version": null,
+      "master": "local[*]",
+      "spark_session_init_ms": null,
+      "measured": false,
+      "not_measured_reason": "Not measured: PySpark on native Windows needs unofficial winutils.exe/hadoop.dll (Hadoop 3.5.0); user chose to skip rather than install third-party binaries or use Docker"
+    }
+  ],
+  "environment": {
+    "python": "3.10.0",
+    "duckdb": "1.5.6",
+    "pyspark": null,
+    "java": null,
+    "platform": "Windows-10-10.0.26300-SP0"
+  },
+  "storage_mb": {
+    "csv": 69.439,
+    "parquet": 5.535,
+    "partitioned_parquet": 5.422,
+    "duckdb_warehouse": 43.762
+  },
+  "median_latency_ms": {
+    "Q1a_basin_monthly_total_all_years": {
+      "csv": 316.48,
+      "parquet": 42.22,
+      "partitioned_parquet": 46.35,
+      "duckdb_star_schema": 40.92
+    },
+    "Q1b_basin_monthly_total_single_year": {
+      "csv": 269.12,
+      "parquet": 20.75,
+      "partitioned_parquet": 18.51,
+      "duckdb_star_schema": 10.08
+    },
+    "Q2_top10_wettest_grid_days": {
+      "csv": 277.66,
+      "parquet": 20.03,
+      "partitioned_parquet": 22.65,
+      "duckdb_star_schema": 12.83
+    },
+    "Q3_7day_calendar_rolling_max_single_cell": {
+      "csv": 272.83,
+      "parquet": 26.93,
+      "partitioned_parquet": 24.4,
+      "duckdb_star_schema": 17.27
+    }
+  },
+  "results_by_engine": [
+    {
+      "engine": "duckdb",
+      "layout": "csv",
+      "query": "Q1a_basin_monthly_total_all_years",
+      "median_latency_ms": 316.48
+    },
+    {
+      "engine": "duckdb",
+      "layout": "parquet",
+      "query": "Q1a_basin_monthly_total_all_years",
+      "median_latency_ms": 42.22
+    },
+    {
+      "engine": "duckdb",
+      "layout": "partitioned_parquet",
+      "query": "Q1a_basin_monthly_total_all_years",
+      "median_latency_ms": 46.35
+    },
+    {
+      "engine": "duckdb",
+      "layout": "duckdb_star_schema",
+      "query": "Q1a_basin_monthly_total_all_years",
+      "median_latency_ms": 40.92
+    },
+    {
+      "engine": "duckdb",
+      "layout": "csv",
+      "query": "Q1b_basin_monthly_total_single_year",
+      "median_latency_ms": 269.12
+    },
+    {
+      "engine": "duckdb",
+      "layout": "parquet",
+      "query": "Q1b_basin_monthly_total_single_year",
+      "median_latency_ms": 20.75
+    },
+    {
+      "engine": "duckdb",
+      "layout": "partitioned_parquet",
+      "query": "Q1b_basin_monthly_total_single_year",
+      "median_latency_ms": 18.51
+    },
+    {
+      "engine": "duckdb",
+      "layout": "duckdb_star_schema",
+      "query": "Q1b_basin_monthly_total_single_year",
+      "median_latency_ms": 10.08
+    },
+    {
+      "engine": "duckdb",
+      "layout": "csv",
+      "query": "Q2_top10_wettest_grid_days",
+      "median_latency_ms": 277.66
+    },
+    {
+      "engine": "duckdb",
+      "layout": "parquet",
+      "query": "Q2_top10_wettest_grid_days",
+      "median_latency_ms": 20.03
+    },
+    {
+      "engine": "duckdb",
+      "layout": "partitioned_parquet",
+      "query": "Q2_top10_wettest_grid_days",
+      "median_latency_ms": 22.65
+    },
+    {
+      "engine": "duckdb",
+      "layout": "duckdb_star_schema",
+      "query": "Q2_top10_wettest_grid_days",
+      "median_latency_ms": 12.83
+    },
+    {
+      "engine": "duckdb",
+      "layout": "csv",
+      "query": "Q3_7day_calendar_rolling_max_single_cell",
+      "median_latency_ms": 272.83
+    },
+    {
+      "engine": "duckdb",
+      "layout": "parquet",
+      "query": "Q3_7day_calendar_rolling_max_single_cell",
+      "median_latency_ms": 26.93
+    },
+    {
+      "engine": "duckdb",
+      "layout": "partitioned_parquet",
+      "query": "Q3_7day_calendar_rolling_max_single_cell",
+      "median_latency_ms": 24.4
+    },
+    {
+      "engine": "duckdb",
+      "layout": "duckdb_star_schema",
+      "query": "Q3_7day_calendar_rolling_max_single_cell",
+      "median_latency_ms": 17.27
+    }
+  ]
+}
