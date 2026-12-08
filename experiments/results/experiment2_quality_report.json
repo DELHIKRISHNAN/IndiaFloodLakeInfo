@@ -1,0 +1,70 @@
+{
+  "experiment": "Experiment 2 \u2014 Layer-by-Layer Data Quality & Rejects Audit",
+  "bronze_rejects": {
+    "imd_rainfall": [],
+    "cwc_river": []
+  },
+  "silver_rainfall_audit": {
+    "total_rows": 1048698,
+    "null_rainfall_rows": 0,
+    "null_rainfall_pct": 0.0,
+    "outside_basin_polygon_rows": 28126,
+    "outside_basin_polygon_pct": 2.682,
+    "distinct_land_cells": 261,
+    "cells_inside_basin_polygon": 254
+  },
+  "silver_river_audit": {
+    "total_rows": 9010,
+    "null_water_level_rows": 241,
+    "null_water_level_pct": 2.675,
+    "null_discharge_rows": 9010,
+    "null_discharge_pct": 100.0,
+    "missing_datum_rows": 0,
+    "missing_datum_pct": 0.0,
+    "incomplete_metadata_rows": 0,
+    "incomplete_metadata_pct": 0.0,
+    "qc_out_of_range_rows": 241,
+    "qc_out_of_range_pct": 2.675
+  },
+  "station_gap_examples": [
+    {
+      "station_id": "0026-srdcbe",
+      "station_name": "Grand anicut",
+      "basin_code": "CAUVERY",
+      "reference_datum": "MSL (m)",
+      "total_rows_present": 2252,
+      "null_water_level_days": 1,
+      "null_discharge_days": 2252,
+      "first_obs_date": "2016-09-26",
+      "last_obs_date": "2024-12-31",
+      "calendar_span_days": 3019,
+      "unreported_calendar_days": 768
+    },
+    {
+      "station_id": "009-srdcbe",
+      "station_name": "Urachikottai",
+      "basin_code": "CAUVERY",
+      "reference_datum": "MSL (m)",
+      "total_rows_present": 3385,
+      "null_water_level_days": 240,
+      "null_discharge_days": 3385,
+      "first_obs_date": "2015-06-01",
+      "last_obs_date": "2025-01-01",
+      "calendar_span_days": 3503,
+      "unreported_calendar_days": 358
+    },
+    {
+      "station_id": "011-SRDCBE",
+      "station_name": "Kodumudi",
+      "basin_code": "CAUVERY",
+      "reference_datum": "MSL (m)",
+      "total_rows_present": 3373,
+      "null_water_level_days": 0,
+      "null_discharge_days": 3373,
+      "first_obs_date": "2015-06-01",
+      "last_obs_date": "2025-01-01",
+      "calendar_span_days": 3503,
+      "unreported_calendar_days": 130
+    }
+  ]
+}

@@ -58,7 +58,8 @@ def run_quality_experiment(
                 SUM(CASE WHEN water_level_m IS NULL THEN 1 ELSE 0 END)::BIGINT AS null_water_level_rows,
                 SUM(CASE WHEN discharge_cumecs IS NULL THEN 1 ELSE 0 END)::BIGINT AS null_discharge_rows,
                 SUM(CASE WHEN datum_missing_flag THEN 1 ELSE 0 END)::BIGINT AS missing_datum_rows,
-                SUM(CASE WHEN metadata_incomplete_flag THEN 1 ELSE 0 END)::BIGINT AS incomplete_metadata_rows
+                SUM(CASE WHEN metadata_incomplete_flag THEN 1 ELSE 0 END)::BIGINT AS incomplete_metadata_rows,
+                SUM(CASE WHEN qc_flag = 'OUT_OF_RANGE' THEN 1 ELSE 0 END)::BIGINT AS qc_out_of_range_rows
             FROM stg_river_daily
             """
         ).fetchone()
@@ -116,6 +117,9 @@ def run_quality_experiment(
             "missing_datum_pct": pct(int(river_stats[3] or 0), river_total),
             "incomplete_metadata_rows": int(river_stats[4] or 0),
             "incomplete_metadata_pct": pct(int(river_stats[4] or 0), river_total),
+            # Subset of null_water_level_rows: readings received but set NULL by the Silver QC flag
+            "qc_out_of_range_rows": int(river_stats[5] or 0),
+            "qc_out_of_range_pct": pct(int(river_stats[5] or 0), river_total),
         },
         "station_gap_examples": [
             {
