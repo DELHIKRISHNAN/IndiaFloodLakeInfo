@@ -1,6 +1,6 @@
 file_path,source_agency,dataset_name,source_url,downloaded_on,licence_and_notes
-Get-ChildItem data\raw\nwic_xlsx -Filter *.xls* | ForEach-Object {
-  "data/raw/nwic_xlsx/$($_.Name),CWC via NWIC India-WRIS,$($_.BaseName),https://indiawris.gov.in/,2026-12-08,Hourly staff gauge readings (MSL); aggregated to daily mean by scripts/convert_nwic_xlsx.py"
-} | Add-Content data\raw\MANIFEST.csv
-data/raw/imd/,India Meteorological Department (IMD) Pune,Gridded daily rainfall 0.25 deg 2014-2024,https://www.imdpune.gov.in/cmpg/Griddata/Rainfall_25_Bin.html,2026-12-08,Downloaded via imdlib; binary .grd files; -999 = missing
-Add-Content data\raw\MANIFEST.csv "data/raw/boundaries/basin_cwc_GeoJSON.zip,CWC via NWIC National Water Data Portal,CWC river basin boundary polygons (GeoJSON),https://nwdp.nwic.gov.in,2026-12-08,Official basin polygons; staged to lakehouse/bronze/boundaries/basins.geojson by ingestion/boundaries.py"
+data/raw/nwic_xlsx/River Water Level_Grand anicut.xlsx,CWC via NWIC India-WRIS,River Water Level_Grand anicut,https://indiawris.gov.in/,2026-12-08,Hourly staff gauge readings (MSL); aggregated to daily mean by scripts/convert_nwic_xlsx.py
+data/raw/nwic_xlsx/River Water Level_Kodumudi.xlsx,CWC via NWIC India-WRIS,River Water Level_Kodumudi,https://indiawris.gov.in/,2026-12-08,Hourly staff gauge readings (MSL); aggregated to daily mean by scripts/convert_nwic_xlsx.py
+data/raw/nwic_xlsx/River Water Level_Urachikottai.xlsx,CWC via NWIC India-WRIS,River Water Level_Urachikottai,https://indiawris.gov.in/,2026-12-08,Hourly staff gauge readings (MSL); aggregated to daily mean by scripts/convert_nwic_xlsx.py
+data/raw/imd/rain/,India Meteorological Department (IMD) Pune,Gridded daily rainfall 0.25 deg 2014-2024 (11 yearly .grd files),https://www.imdpune.gov.in/cmpg/Griddata/Rainfall_25_Bin.html,2026-12-08,Downloaded via imdlib (yearwise); binary .grd; -999 = missing/ocean mapped to NULL
+data/raw/boundaries/basin_cwc_geojson.zip,CWC via NWIC National Water Data Portal,CWC river basin boundary polygons (GeoJSON; 22 basins),https://nwdp.nwic.gov.in,2026-12-08,Official basin polygons; staged to lakehouse/bronze/boundaries/basins.geojson by ingestion/boundaries.py
