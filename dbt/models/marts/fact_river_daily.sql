@@ -5,7 +5,9 @@
 SELECT
     d.date_key,
     s.station_key,
-    r.water_level_m AS water_level,
+    r.water_level_m AS water_level,          -- QC-passed only (NULL if missing or flagged)
+    r.water_level_raw_m AS water_level_raw,  -- as received, for audit
+    r.qc_flag,
     r.discharge_cumecs AS discharge,
     CASE WHEN r.water_level_m IS NULL THEN 0 ELSE 1 END AS observation_count,
     r.datum_missing_flag,

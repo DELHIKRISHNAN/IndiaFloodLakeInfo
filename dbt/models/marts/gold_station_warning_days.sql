@@ -10,6 +10,7 @@ SELECT
     s.reference_datum,
     COUNT(f.water_level)::INTEGER AS valid_obs_days,
     SUM(CASE WHEN f.water_level IS NULL THEN 1 ELSE 0 END)::INTEGER AS missing_obs_days,
+    SUM(CASE WHEN f.qc_flag = 'OUT_OF_RANGE' THEN 1 ELSE 0 END)::INTEGER AS qc_flagged_days,
     ROUND(MAX(f.water_level), 2) AS max_water_level_m,
     ROUND(MIN(f.water_level), 2) AS min_water_level_m,
     SUM(CASE WHEN s.warning_level_m IS NULL THEN NULL WHEN f.water_level >= s.warning_level_m THEN 1 ELSE 0 END)::INTEGER AS days_above_warning,

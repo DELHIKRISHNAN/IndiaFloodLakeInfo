@@ -2,6 +2,10 @@
 -- Grain: one row per (station_id, obs_date) using 08:00 IST reading or daily mean (stated per source in MANIFEST.csv).
 -- Missing basin, state, datum, water_level_m, or discharge_cumecs stay strictly NULL and are flagged;
 -- NEVER invent a default datum (e.g. 'MSL (m)') or default basin/state.
+-- QC: qc_flag = 'OUT_OF_RANGE' when a daily level lies more than var('qc_max_dev_from_median_m')
+-- metres from that station's all-time median (e.g. gauge-zero readings filed as MSL, typing
+-- errors such as 330 m at an ~159 m gauge). Flagged values are kept in water_level_raw_m and
+-- removed (set NULL) from water_level_m so Gold never uses them. Nothing is deleted.
 
 WITH raw_cwc AS (
     SELECT
@@ -35,6 +39,21 @@ WITH raw_cwc AS (
     WHERE NULLIF(TRIM(CAST(station_id AS VARCHAR)), '') IS NOT NULL
       AND CAST(latitude AS DOUBLE) BETWEEN 6.0 AND 38.0
       AND CAST(longitude AS DOUBLE) BETWEEN 68.0 AND 98.0
+),
+deduped AS (
+    SELECT *, MEDIAN(water_level_m) OVER (PARTITION BY station_id) AS station_median_wl_m
+    FROM raw_cwc
+    WHERE rn = 1
+),
+qc AS (
+    SELECT
+        *,
+        CASE
+            WHEN water_level_m IS NULL THEN NULL
+            WHEN ABS(water_level_m - station_median_wl_m) > {{ var('qc_max_dev_from_median_m', 25) }} THEN 'OUT_OF_RANGE'
+            ELSE 'OK'
+        END AS qc_flag
+    FROM deduped
 )
 SELECT
     station_id,
@@ -45,7 +64,10 @@ SELECT
     latitude,
     longitude,
     obs_date,
-    water_level_m,
+    CASE WHEN qc_flag = 'OUT_OF_RANGE' THEN NULL ELSE water_level_m END AS water_level_m,
+    water_level_m AS water_level_raw_m,
+    qc_flag,
+    ROUND(station_median_wl_m, 3) AS station_median_wl_m,
     discharge_cumecs,
     warning_level_m,
     danger_level_m,
@@ -55,5 +77,5 @@ SELECT
     ingestion_id,
     source_file,
     ingested_at
-FROM raw_cwc
-WHERE rn = 1
+FROM qc
+

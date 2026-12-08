@@ -26,6 +26,12 @@ models:
           - not_null:
               config:
                 severity: warn
+      - name: qc_flag
+        description: "OK / OUT_OF_RANGE (> var qc_max_dev_from_median_m from station median); NULL when no reading."
+        tests:
+          - accepted_values:
+              arguments:
+                values: ['OK', 'OUT_OF_RANGE']
 
   - name: stg_flood_events
     description: "Verified historical flood events populated with primary source URLs."
