@@ -1,1 +1,4 @@
 file_path,source_agency,dataset_name,source_url,downloaded_on,licence_and_notes
+Get-ChildItem data\raw\nwic_xlsx -Filter *.xls* | ForEach-Object {
+  "data/raw/nwic_xlsx/$($_.Name),CWC via NWIC India-WRIS,$($_.BaseName),https://indiawris.gov.in/,2026-12-08,Hourly staff gauge readings (MSL); aggregated to daily mean by scripts/convert_nwic_xlsx.py"
+} | Add-Content data\raw\MANIFEST.csv
