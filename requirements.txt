@@ -11,6 +11,7 @@ pyspark>=3.5.0
 
 # Real Indian Hydrological Data Connectors
 imdlib>=0.1.24
+openpyxl>=3.1.0          # India-WRIS .xlsx exports (scripts/convert_nwic_xlsx.py)
 
 # SQL Transformations & Testing
 dbt-core>=1.8.0

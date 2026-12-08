@@ -1,0 +1,27 @@
+# Windows variant of requirements.txt WITHOUT apache-airflow (Airflow does not run natively on Windows).
+# Developed on Python 3.10.0, where pytest must be pinned: pip install pytest==8.3.5
+# hydroswift (optional) was installed from git+https://github.com/carbform/HydroSwift.git
+
+# Core Data Engineering & Lakehouse
+duckdb>=1.1.0
+pyarrow>=17.0.0
+pandas>=2.2.0
+numpy>=1.26.0
+xarray>=2024.6.0
+netCDF4>=1.7.0
+
+# Distributed / Comparative Query Engine (Experiment 1 - requires Java 17)
+pyspark>=3.5.0
+
+# Real Indian Hydrological Data Connectors
+imdlib>=0.1.24
+openpyxl>=3.1.0          # India-WRIS .xlsx exports (scripts/convert_nwic_xlsx.py)
+
+# SQL Transformations & Testing
+dbt-core>=1.8.0
+dbt-duckdb>=1.8.0
+pytest>=8.3.0
+
+# Orchestration & Read-Only Dashboard
+streamlit>=1.39.0
+matplotlib>=3.9.0
