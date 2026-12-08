@@ -1,4 +1,5 @@
 -- Gold Summary: Days above official warning and danger levels per station per year
+-- days_above_* are NULL (unknown) when the station has no official warning/danger level, never 0.
 
 SELECT
     d.year,
@@ -11,8 +12,8 @@ SELECT
     SUM(CASE WHEN f.water_level IS NULL THEN 1 ELSE 0 END)::INTEGER AS missing_obs_days,
     ROUND(MAX(f.water_level), 2) AS max_water_level_m,
     ROUND(MIN(f.water_level), 2) AS min_water_level_m,
-    SUM(CASE WHEN s.warning_level_m IS NOT NULL AND f.water_level >= s.warning_level_m THEN 1 ELSE 0 END)::INTEGER AS days_above_warning,
-    SUM(CASE WHEN s.danger_level_m IS NOT NULL AND f.water_level >= s.danger_level_m THEN 1 ELSE 0 END)::INTEGER AS days_above_danger
+    SUM(CASE WHEN s.warning_level_m IS NULL THEN NULL WHEN f.water_level >= s.warning_level_m THEN 1 ELSE 0 END)::INTEGER AS days_above_warning,
+    SUM(CASE WHEN s.danger_level_m IS NULL THEN NULL WHEN f.water_level >= s.danger_level_m THEN 1 ELSE 0 END)::INTEGER AS days_above_danger
 FROM {{ ref('fact_river_daily') }} f
 INNER JOIN {{ ref('dim_date') }} d ON f.date_key = d.date_key
 INNER JOIN {{ ref('dim_station') }} s ON f.station_key = s.station_key
