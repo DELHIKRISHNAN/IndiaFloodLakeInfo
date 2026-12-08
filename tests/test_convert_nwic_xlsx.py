@@ -76,3 +76,28 @@ def test_main_writes_csv_readable_by_cwc_ingestion(mock_xlsx: Path, tmp_path: Pa
     assert csv["discharge_cumecs"].isna().all()  # no discharge file -> NULL, never 0
     accepted, rejected = validate_cwc_dataframe(csv, "cwc_mockpur.csv", "TEST-XLSX")
     assert len(accepted) == 2 and len(rejected) == 0
+
+
+def test_mixed_data_type_codes_keep_only_msl_series(tmp_path: Path):
+    """Regression: real India-WRIS sheets mix HHS (m above MSL) with HZS (m above gauge zero).
+    Averaging both gave ~62 m at Kodumudi where the MSL level is ~123 m."""
+    header = ["Data Type Code", "Data Type Description", "Data Time", "Data Value", "Unit"]
+    rows = [
+        ["HHS", "MANUAL-WL by Staff Gauge (MSL)", "2018-08-01 08:00:00", 123.0, "m"],
+        ["HZS", "MANUAL-Water Level by Staff Gauge (0)", "2018-08-01 08:00:00", 1.5, "m"],
+        ["HHS", "MANUAL-WL by Staff Gauge (MSL)", "2018-08-01 17:00:00", 125.0, "m"],
+        ["HZS", "MANUAL-Water Level by Staff Gauge (0)", "2018-08-01 17:00:00", 3.5, "m"],
+        ["Disclaimer:", None, None, None, None],  # footer text rows like the real export
+    ]
+    sheet = pd.DataFrame([header] + rows)
+    series, param, datum = conv.read_series(sheet)
+    assert param == "water_level_m"
+    assert datum == "MSL (m)"
+    assert conv.to_daily(series, "mean")[pd.Timestamp("2018-08-01")] == pytest.approx(124.0)
+
+    zero_series, _, zero_datum = conv.read_series(sheet, "HZS")
+    assert conv.to_daily(zero_series, "mean")[pd.Timestamp("2018-08-01")] == pytest.approx(2.5)
+    assert zero_datum is None  # "(0)" is gauge zero, not a named datum: never invent one
+
+    with pytest.raises(ValueError, match="mixes data type codes"):
+        conv.read_series(sheet, "HHT")

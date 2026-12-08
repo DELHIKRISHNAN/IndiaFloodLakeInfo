@@ -8,6 +8,8 @@ India-WRIS exports one .xlsx per station and parameter, with two sheets:
 The pipeline stores one value per station per day, so hourly readings are reduced to a
 daily value (default: daily mean; `--daily max` or `--daily 0800` are alternatives).
 Water level and discharge files for the same station are merged on date.
+India-WRIS sheets can mix several series (HHS = staff gauge m above MSL, HZS = gauge-zero m,
+HZF = gauge-zero feet, HHT = telemetry); only one Data Type Code is kept (default HHS).
 
 Nothing is invented: a datum is written only when the source description states it
 (e.g. "MANUAL-WL by Staff Gauge (MSL)"), and missing discharge stays empty (NULL).
@@ -61,8 +63,17 @@ def read_metadata(sheet: pd.DataFrame) -> dict:
     return meta
 
 
-def read_series(sheet: pd.DataFrame) -> tuple[pd.DataFrame, str, str | None]:
-    """Return (rows with timestamp/value, 'water_level_m'|'discharge_cumecs', datum)."""
+DEFAULT_DATA_TYPE_CODE = "HHS"  # India-WRIS: "MANUAL-WL by Staff Gauge (MSL)", metres above MSL
+
+
+def read_series(sheet: pd.DataFrame, data_type_code: str = DEFAULT_DATA_TYPE_CODE) -> tuple[pd.DataFrame, str, str | None]:
+    """Return (rows with timestamp/value, 'water_level_m'|'discharge_cumecs', datum).
+
+    India-WRIS sheets can mix several series in one table, e.g. HHS (staff gauge, m above MSL),
+    HZS (staff gauge relative to gauge zero, m), HZF (same, in feet) and HHT (telemetry).
+    Averaging them together produces meaningless values, so exactly one Data Type Code is kept:
+    the only code present, or `data_type_code` when several are present.
+    """
     header_idx = None
     for i, row in sheet.iterrows():
         labels = [str(c).strip().lower() for c in row.tolist()]
@@ -75,6 +86,13 @@ def read_series(sheet: pd.DataFrame) -> tuple[pd.DataFrame, str, str | None]:
     table = sheet.iloc[header_idx + 1 :].copy()
     table.columns = [str(c).strip().lower() for c in sheet.iloc[header_idx].tolist()]
     table = table[table["data time"].notna()]
+
+    if "data type code" in table.columns:
+        codes = sorted(table["data type code"].dropna().astype(str).str.strip().unique())
+        if len(codes) > 1:
+            if data_type_code not in codes:
+                raise ValueError(f"sheet mixes data type codes {codes}; choose one with --data-type-code")
+            table = table[table["data type code"].astype(str).str.strip() == data_type_code]
 
     desc = " ".join(table.get("data type description", pd.Series(dtype=str)).dropna().astype(str).unique()[:3])
     unit = " ".join(table.get("unit", pd.Series(dtype=str)).dropna().astype(str).unique()[:3]).lower()
@@ -108,14 +126,16 @@ def to_daily(series: pd.DataFrame, method: str) -> pd.Series:
     return grouped.max() if method == "max" else grouped.mean()
 
 
-def convert_file(path: Path, method: str) -> tuple[dict, str, str | None, pd.Series]:
+def convert_file(
+    path: Path, method: str, data_type_code: str = DEFAULT_DATA_TYPE_CODE
+) -> tuple[dict, str, str | None, pd.Series]:
     sheets = pd.read_excel(path, sheet_name=None, header=None)
     meta_sheet = next((df for name, df in sheets.items() if name.lower().startswith("metadata")), None)
     data_sheet = next((df for name, df in sheets.items() if not name.lower().startswith("metadata")), None)
     if meta_sheet is None or data_sheet is None:
         raise ValueError(f"expected a 'Metadata' sheet and a data sheet, found {list(sheets)}")
     meta = read_metadata(meta_sheet)
-    series, param, datum = read_series(data_sheet)
+    series, param, datum = read_series(data_sheet, data_type_code)
     return meta, param, datum, to_daily(series, method)
 
 
@@ -124,6 +144,8 @@ def main() -> None:
     parser.add_argument("--in-dir", type=Path, default=Path("data/raw/nwic_xlsx"))
     parser.add_argument("--out-dir", type=Path, default=Path("data/raw/cwc"))
     parser.add_argument("--daily", choices=["mean", "max", "0800"], default="mean")
+    parser.add_argument("--data-type-code", default=DEFAULT_DATA_TYPE_CODE,
+                        help="India-WRIS series to keep when a sheet mixes several (default HHS = staff gauge, m above MSL)")
     args = parser.parse_args()
 
     files = sorted(p for p in args.in_dir.glob("*.xls*") if not p.name.startswith("~$"))
@@ -132,7 +154,7 @@ def main() -> None:
 
     stations: dict[str, dict] = {}
     for path in files:
-        meta, param, datum, daily = convert_file(path, args.daily)
+        meta, param, datum, daily = convert_file(path, args.daily, args.data_type_code)
         sid = meta.get("station_id")
         if not sid:
             raise SystemExit(f"{path.name}: no Station Code in the Metadata sheet")
