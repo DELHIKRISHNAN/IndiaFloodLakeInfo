@@ -132,44 +132,51 @@ def ingest_cwc_directory(
     registry_path = bronze_dir / "_cwc_checksums.json"
     registry = json.loads(registry_path.read_text(encoding="utf-8")) if registry_path.exists() else {}
 
+    out_path = bronze_dir / "cwc_river" / "part.parquet"
+    rej_path = bronze_dir / "rejects" / "cwc_rejects.parquet"
+
+    # Checksum every current CSV; Bronze is a single file, so it must always reflect ALL of them.
+    csv_paths = sorted(raw_dir.glob("*.csv"))
+    current = {p.name: compute_sha256(p) for p in csv_paths}
+    changed = [name for name, h in current.items() if registry.get(name) != h]
+    removed = [name for name in registry if name not in current]
+
+    if not changed and not removed and out_path.exists():
+        return {"files_processed": [], "accepted_rows": 0, "rejected_rows": 0}
+
+    # Something changed: rebuild Bronze from every CSV so unchanged stations are never dropped.
     accepted_frames: list[pd.DataFrame] = []
     rejected_frames: list[pd.DataFrame] = []
-    files_processed: list[str] = []
-
-    for csv_path in sorted(raw_dir.glob("*.csv")):
-        file_hash = compute_sha256(csv_path)
-        if registry.get(csv_path.name) == file_hash:
-            continue
-
+    ingestion_id = f"ING-CWC-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
+    for csv_path in csv_paths:
         df = pd.read_csv(csv_path, na_values=["", "NA", "NULL", "NaN", "-999", "-9999"])
-        ingestion_id = f"ING-CWC-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
         acc, rej = validate_cwc_dataframe(df, source_file=csv_path.name, ingestion_id=ingestion_id)
         accepted_frames.append(acc)
         if len(rej) > 0:
             rejected_frames.append(rej)
 
-        registry[csv_path.name] = file_hash
-        files_processed.append(csv_path.name)
-
     if accepted_frames:
-        out_dir = bronze_dir / "cwc_river"
-        out_dir.mkdir(parents=True, exist_ok=True)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
         merged = pd.concat(accepted_frames, ignore_index=True).drop_duplicates(subset=["station_id", "obs_date"], keep="last")
-        pq.write_table(pa.Table.from_pandas(merged, preserve_index=False), out_dir / "part.parquet")
+        pq.write_table(pa.Table.from_pandas(merged, preserve_index=False), out_path)
+    elif out_path.exists():
+        out_path.unlink()  # all source CSVs removed: Bronze must not keep orphaned rows
 
     if rejected_frames:
-        rej_dir = bronze_dir / "rejects"
-        rej_dir.mkdir(parents=True, exist_ok=True)
+        rej_path.parent.mkdir(parents=True, exist_ok=True)
         pq.write_table(
             pa.Table.from_pandas(pd.concat(rejected_frames, ignore_index=True), preserve_index=False),
-            rej_dir / "cwc_rejects.parquet",
+            rej_path,
         )
+    elif rej_path.exists():
+        rej_path.unlink()  # rejects are rebuilt too, so stale rejects must not linger
 
     registry_path.parent.mkdir(parents=True, exist_ok=True)
-    registry_path.write_text(json.dumps(registry, indent=2, sort_keys=True), encoding="utf-8")
+    registry_path.write_text(json.dumps(current, indent=2, sort_keys=True), encoding="utf-8")
 
     return {
-        "files_processed": files_processed,
+        "files_processed": changed,
+        "files_removed": removed,
         "accepted_rows": sum(len(f) for f in accepted_frames),
         "rejected_rows": sum(len(f) for f in rejected_frames),
     }

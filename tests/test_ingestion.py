@@ -116,6 +116,44 @@ def test_cwc_ingestion_is_idempotent_by_checksum(tmp_path: Path):
     assert second["accepted_rows"] == 0
 
 
+def _station_csv(station_id: str, name: str, level: float) -> str:
+    header = "station_id,station_name,river_name,basin_name,state,latitude,longitude,timestamp,water_level_m,discharge_cumecs,datum\n"
+    rows = "".join(
+        f"{station_id},{name},Cauvery,CAUVERY,Tamil Nadu,11.0,78.0,2018-08-{d:02d},{level},,\n" for d in (1, 2)
+    )
+    return header + rows
+
+
+def test_cwc_partial_change_keeps_unchanged_stations(tmp_path: Path):
+    """Regression: editing ONE station CSV must not drop the other stations from Bronze."""
+    raw_dir = tmp_path / "raw_cwc"
+    bronze_dir = tmp_path / "bronze"
+    raw_dir.mkdir(parents=True)
+    (raw_dir / "a.csv").write_text(_station_csv("STN-A", "Alpha", 100.0), encoding="utf-8")
+    (raw_dir / "b.csv").write_text(_station_csv("STN-B", "Beta", 200.0), encoding="utf-8")
+    ingest_cwc_directory(raw_dir=raw_dir, bronze_dir=bronze_dir)
+
+    (raw_dir / "b.csv").write_text(_station_csv("STN-B", "Beta", 250.0), encoding="utf-8")
+    result = ingest_cwc_directory(raw_dir=raw_dir, bronze_dir=bronze_dir)
+    assert result["files_processed"] == ["b.csv"]
+
+    bronze = pd.read_parquet(bronze_dir / "cwc_river" / "part.parquet")
+    assert sorted(bronze["station_id"].unique()) == ["STN-A", "STN-B"]
+    assert len(bronze) == 4
+    assert set(bronze.loc[bronze["station_id"] == "STN-B", "water_level_m"]) == {250.0}
+    assert set(bronze.loc[bronze["station_id"] == "STN-A", "water_level_m"]) == {100.0}
+
+    # Unchanged inputs afterwards are still a no-op (checksum idempotency preserved).
+    assert ingest_cwc_directory(raw_dir=raw_dir, bronze_dir=bronze_dir)["files_processed"] == []
+
+    # Removing a station's CSV removes its rows instead of leaving them orphaned.
+    (raw_dir / "a.csv").unlink()
+    removed = ingest_cwc_directory(raw_dir=raw_dir, bronze_dir=bronze_dir)
+    assert removed["files_removed"] == ["a.csv"]
+    bronze = pd.read_parquet(bronze_dir / "cwc_river" / "part.parquet")
+    assert list(bronze["station_id"].unique()) == ["STN-B"]
+
+
 def test_boundary_polygon_normalization_and_spatial_containment(tmp_path: Path):
     assert normalize_basin_code("Cauvery Basin") == "CAUVERY"
     assert normalize_basin_code("Kaveri") == "CAUVERY"
