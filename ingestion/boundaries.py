@@ -54,8 +54,45 @@ def compute_sha256(path: Path) -> str:
     return h.hexdigest()
 
 
+WGS84_NAMES = {"", "EPSG:4326", "OGC:CRS84", "CRS84"}
+
+
+def _declared_crs(raw: dict) -> str:
+    """Return the CRS a GeoJSON declares (legacy `crs` member) as 'AUTH:CODE', or '' if none (= WGS84)."""
+    name = ((raw.get("crs") or {}).get("properties") or {}).get("name", "")
+    # urn:ogc:def:crs:EPSG::7755 -> EPSG:7755 ; urn:ogc:def:crs:OGC:1.3:CRS84 -> OGC:CRS84
+    m = re.match(r"urn:ogc:def:crs:([A-Za-z]+):[^:]*:(\w+)$", name)
+    return f"{m.group(1).upper()}:{m.group(2).upper()}" if m else name.upper()
+
+
+def reproject_features_to_wgs84(features: list[dict], source_crs: str) -> list[dict]:
+    """Reproject feature geometries from `source_crs` to EPSG:4326 lon/lat using DuckDB spatial (PROJ).
+
+    IMD grid cells are lon/lat degrees; polygons in a projected CRS (e.g. NWIC's EPSG:7755,
+    metres) would never contain them, silently leaving every basin_code NULL.
+    """
+    if source_crs in WGS84_NAMES:
+        return features
+    import duckdb
+
+    con = duckdb.connect()
+    con.execute("INSTALL spatial; LOAD spatial;")
+    out = []
+    for feat in features:
+        geom = feat.get("geometry")
+        if geom:
+            text = con.execute(
+                "SELECT ST_AsGeoJSON(ST_Transform(ST_GeomFromGeoJSON(?), ?, 'EPSG:4326', always_xy := true))",
+                [json.dumps(geom), source_crs],
+            ).fetchone()[0]
+            feat = {**feat, "geometry": json.loads(text)}
+        out.append(feat)
+    con.close()
+    return out
+
+
 def _load_geojson_features(source_path: Path) -> list[dict]:
-    """Load GeoJSON FeatureCollection from a .geojson/.json file or a .zip archive containing one."""
+    """Load GeoJSON features (reprojected to EPSG:4326 if another CRS is declared) from .geojson/.json or .zip."""
     if source_path.suffix.lower() == ".zip":
         with zipfile.ZipFile(source_path, "r") as zf:
             geojson_members = [
@@ -78,7 +115,7 @@ def _load_geojson_features(source_path: Path) -> list[dict]:
 
     if raw.get("type") != "FeatureCollection" or not isinstance(raw.get("features"), list):
         raise ValueError(f"Expected a GeoJSON FeatureCollection in {source_path}")
-    return raw["features"]
+    return reproject_features_to_wgs84(raw["features"], _declared_crs(raw))
 
 
 def normalize_basin_geojson(

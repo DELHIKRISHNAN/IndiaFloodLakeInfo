@@ -4,6 +4,7 @@ Note: Files under tests/fixtures/ are tiny synthetic unit-test fixtures crafted 
 edge cases (-999.0 sentinel, invalid coordinates, duplicates, negative discharge, missing
 metadata/datum, polygon containment) — they are NOT real IMD/CWC observations.
 """
+import json
 from pathlib import Path
 import pandas as pd
 import pytest
@@ -224,3 +225,42 @@ def test_sha256_checksum_deterministic():
     path = FIXTURES / "imd_sample_extract.csv"
     assert compute_sha256(path) == compute_sha256(path)
     assert len(compute_sha256(path)) == 64
+
+
+def test_boundaries_reprojects_declared_projected_crs_to_wgs84(tmp_path: Path):
+    """Regression: NWIC basin_cwc.GeoJSON declares EPSG:7755 (metres). Staged polygons must be lon/lat,
+    otherwise ST_Within against IMD lon/lat grid cells never matches and basin_code is always NULL."""
+    duckdb = pytest.importorskip("duckdb")
+    conn = duckdb.connect(":memory:")
+    try:
+        conn.execute("INSTALL spatial; LOAD spatial;")
+    except Exception as exc:
+        pytest.skip(f"spatial extension unavailable ({exc})")
+
+    # Square of +/-0.2 deg around Kodumudi (lon 77.89, lat 11.08), converted to EPSG:7755 metres.
+    corners = [(77.69, 10.88), (78.09, 10.88), (78.09, 11.28), (77.69, 11.28), (77.69, 10.88)]
+    ring = [
+        list(conn.execute(
+            "SELECT ST_X(g), ST_Y(g) FROM (SELECT ST_Transform(ST_Point(?, ?), 'EPSG:4326', 'EPSG:7755', always_xy := true) g)",
+            [lon, lat],
+        ).fetchone())
+        for lon, lat in corners
+    ]
+    assert ring[0][0] > 1000  # sanity: really projected metres, not degrees
+    src = tmp_path / "projected.geojson"
+    src.write_text(json.dumps({
+        "type": "FeatureCollection",
+        "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::7755"}},
+        "features": [{"type": "Feature", "properties": {"ba_name": "Cauvery"},
+                      "geometry": {"type": "Polygon", "coordinates": [ring]}}],
+    }), encoding="utf-8")
+
+    out = tmp_path / "basins.geojson"
+    normalize_basin_geojson(src, out)
+    inside, outside = conn.execute(
+        f"""SELECT bool_or(ST_Within(ST_Point(77.89, 11.08), geom)),
+                   bool_or(ST_Within(ST_Point(77.0, 28.6), geom))
+            FROM ST_Read('{out.as_posix()}')"""
+    ).fetchone()
+    assert inside is True
+    assert outside is False
