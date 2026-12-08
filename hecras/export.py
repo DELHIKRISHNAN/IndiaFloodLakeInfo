@@ -14,6 +14,24 @@ from pathlib import Path
 import duckdb
 
 
+U01_VALUES_PER_LINE = 10
+U01_FIELD_WIDTH = 8
+
+
+def format_u01_values(values: list[float | None]) -> list[str]:
+    """Lay out hydrograph values the way HEC-RAS unsteady flow files (.u##) store them:
+    fixed-width 8-character fields, 10 values per line. Missing values stay visibly `NULL`
+    (never 0), so HEC-RAS will refuse them rather than silently use a fake value."""
+    fields = [
+        f"{v:{U01_FIELD_WIDTH}.2f}" if v is not None else "NULL".rjust(U01_FIELD_WIDTH)
+        for v in values
+    ]
+    return [
+        "".join(fields[i : i + U01_VALUES_PER_LINE])
+        for i in range(0, len(fields), U01_VALUES_PER_LINE)
+    ]
+
+
 def export_hecras_series(
     db_path: Path,
     basin: str,
@@ -79,9 +97,9 @@ def export_hecras_series(
             "Interval=1DAY",
             f"Vertical Datum={verified_datum}",
             f"Stage Hydrograph= {len(rows)}",
-            "".join(f"{r[1]:8.2f}" if r[1] is not None else "    NULL" for r in rows),
+            *format_u01_values([r[1] for r in rows]),
             f"Flow Hydrograph= {len(rows)}",
-            "".join(f"{r[2]:8.2f}" if r[2] is not None else "    NULL" for r in rows),
+            *format_u01_values([r[2] for r in rows]),
         ]
         out_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     else:
