@@ -46,4 +46,3 @@ data/raw/nwic_xlsx/
 lakehouse/bronze/*.json
 lakehouse/bronze/boundaries/
 dbt/.user.yml
-.claude/
