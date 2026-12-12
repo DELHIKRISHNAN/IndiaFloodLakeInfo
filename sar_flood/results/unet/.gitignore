@@ -1,0 +1,2 @@
+# 98 MB model weights: keep on Google Drive (IndiaFloodLake_SAR/unet/), not in git
+*.pt

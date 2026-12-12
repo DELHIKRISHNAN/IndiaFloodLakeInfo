@@ -1,0 +1,176 @@
+{
+  "generated_by": "python -m sar_flood.evaluate",
+  "dataset": "Sen1Floods11 v1.1 hand-labelled chips, official split CSVs (gs://sen1floods11/v1.1/splits/flood_handlabeled/)",
+  "class": "water (label 1); label -1 ignored",
+  "pooling": "iou/precision/recall/f1 pool all pixels of the split; mean_chip_iou_water_chips averages chips with any water",
+  "baseline": {
+    "method": "Lee filter + tile-based Otsu on VV (single image)",
+    "not_applied": "change detection, JRC permanent water and slope masks need a pre-event image / are not part of Sen1Floods11 labels",
+    "lee_window": 5,
+    "otsu_tile_px": 128,
+    "otsu_eta_min": 0.8
+  },
+  "unet": {
+    "source": "results/unet/unet_<split>_counts.csv from sar_flood/notebooks/sar_unet_sen1floods11.ipynb",
+    "best_epoch_by_valid_iou": 46,
+    "epochs_trained": 50
+  },
+  "splits": {
+    "test": {
+      "baseline": {
+        "iou": 0.2129,
+        "precision": 0.2342,
+        "recall": 0.7005,
+        "f1": 0.351,
+        "tp": 1761718,
+        "fp": 5761221,
+        "fn": 753290,
+        "tn": 12167730,
+        "mean_chip_iou_water_chips": 0.2717,
+        "chips": 90,
+        "chips_with_water": 82,
+        "chips_without_valid_vv": 1
+      },
+      "unet": {
+        "iou": 0.6289,
+        "precision": 0.7475,
+        "recall": 0.7986,
+        "f1": 0.7722,
+        "tp": 2049303,
+        "fp": 692329,
+        "fn": 516798,
+        "tn": 17258937,
+        "mean_chip_iou_water_chips": 0.4016,
+        "chips": 90,
+        "chips_with_water": 83
+      }
+    },
+    "bolivia": {
+      "baseline": {
+        "iou": 0.3751,
+        "precision": 0.4051,
+        "recall": 0.8354,
+        "f1": 0.5456,
+        "tp": 377498,
+        "fp": 554374,
+        "fn": 74403,
+        "tn": 1818159,
+        "mean_chip_iou_water_chips": 0.4109,
+        "chips": 15,
+        "chips_with_water": 15,
+        "chips_without_valid_vv": 0
+      },
+      "unet": {
+        "iou": 0.5782,
+        "precision": 0.7566,
+        "recall": 0.7104,
+        "f1": 0.7328,
+        "tp": 323135,
+        "fp": 103954,
+        "fn": 131729,
+        "tn": 2308997,
+        "mean_chip_iou_water_chips": 0.3669,
+        "chips": 15,
+        "chips_with_water": 15
+      }
+    }
+  },
+  "failures": [
+    {
+      "split": "test",
+      "worst_for": "base",
+      "chip": "Somalia_166342_S1Hand.tif",
+      "png": "failures/test_base_Somalia_166342_S1Hand.png",
+      "iou_baseline": 0.0001,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "test",
+      "worst_for": "base",
+      "chip": "Paraguay_80102_S1Hand.tif",
+      "png": "failures/test_base_Paraguay_80102_S1Hand.png",
+      "iou_baseline": 0.0001,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "test",
+      "worst_for": "base",
+      "chip": "Spain_6860600_S1Hand.tif",
+      "png": "failures/test_base_Spain_6860600_S1Hand.png",
+      "iou_baseline": 0.0011,
+      "iou_unet": 0.1491
+    },
+    {
+      "split": "test",
+      "worst_for": "unet",
+      "chip": "Paraguay_80102_S1Hand.tif",
+      "png": "failures/test_unet_Paraguay_80102_S1Hand.png",
+      "iou_baseline": 0.0001,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "test",
+      "worst_for": "unet",
+      "chip": "Somalia_166342_S1Hand.tif",
+      "png": "failures/test_unet_Somalia_166342_S1Hand.png",
+      "iou_baseline": 0.0001,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "test",
+      "worst_for": "unet",
+      "chip": "Somalia_60129_S1Hand.tif",
+      "png": "failures/test_unet_Somalia_60129_S1Hand.png",
+      "iou_baseline": 0.0031,
+      "iou_unet": 0.0012
+    },
+    {
+      "split": "bolivia",
+      "worst_for": "base",
+      "chip": "Bolivia_233925_S1Hand.tif",
+      "png": "failures/bolivia_base_Bolivia_233925_S1Hand.png",
+      "iou_baseline": 0.0,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "bolivia",
+      "worst_for": "base",
+      "chip": "Bolivia_76104_S1Hand.tif",
+      "png": "failures/bolivia_base_Bolivia_76104_S1Hand.png",
+      "iou_baseline": 0.0,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "bolivia",
+      "worst_for": "base",
+      "chip": "Bolivia_360519_S1Hand.tif",
+      "png": "failures/bolivia_base_Bolivia_360519_S1Hand.png",
+      "iou_baseline": 0.0033,
+      "iou_unet": 0.0215
+    },
+    {
+      "split": "bolivia",
+      "worst_for": "unet",
+      "chip": "Bolivia_233925_S1Hand.tif",
+      "png": "failures/bolivia_unet_Bolivia_233925_S1Hand.png",
+      "iou_baseline": 0.0,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "bolivia",
+      "worst_for": "unet",
+      "chip": "Bolivia_76104_S1Hand.tif",
+      "png": "failures/bolivia_unet_Bolivia_76104_S1Hand.png",
+      "iou_baseline": 0.0,
+      "iou_unet": 0.0
+    },
+    {
+      "split": "bolivia",
+      "worst_for": "unet",
+      "chip": "Bolivia_360519_S1Hand.tif",
+      "png": "failures/bolivia_unet_Bolivia_360519_S1Hand.png",
+      "iou_baseline": 0.0033,
+      "iou_unet": 0.0215
+    }
+  ]
+}
