@@ -235,6 +235,7 @@ IndiaFloodLake/
 
 ## 8. Limitations and Next Steps
 
+- **Sentinel-1 flood extent** (`gold_event_flood_extent`, dashboard tab "SAR Flood Extent"): built by the `sar_flood/` module. Its method, result files and limitations (12-day revisit gaps, post images often after the peak, flooded vegetation, urban areas, the Sen1Floods11 domain gap, the small labelled set) are in [`sar_flood/README.md`](sar_flood/README.md).
 - **Three stations, water level only**: no discharge was downloaded, so HEC-RAS exports are stage-only (the `.u01` flow block is all `NULL` and will be refused by HEC-RAS as a flow boundary).
 - **Source data errors**: India-WRIS sheets mix gauge-zero, feet, telemetry and MSL series; only HHS (MSL) is used. Remaining outliers are flagged, not deleted (241 days). Grand Anicut has long runs of identical values (64.3102 m for 243 consecutive readings between 2018-06-02 and 2019-08-06, with gaps; exactly 59.208 m on 1,400 of its 2,252 days), so its levels and event peaks (often 59.21 m) should not be trusted. These flat runs are not flagged by the current QC rule.
 - **Datum not independently verified**: "MSL (m)" is what the India-WRIS export states; no official CWC gauge-zero/datum sheet has been checked.

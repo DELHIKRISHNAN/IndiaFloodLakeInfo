@@ -181,3 +181,32 @@ def test_mask_on_chip_maps_30m_to_10m():
     assert out[3:6, 6:9].all() and out.sum() == 9
     edge = mask_on_chip(m30, 1000, 1000)            # chip runs past the 30 m grid -> NODATA
     assert edge[-1, -1] == NODATA and edge[0, 0] == 0
+
+
+# --- Phase 5: area -----------------------------------------------------------------------------
+def test_combine_tracks_union_and_nodata():
+    from sar_flood.area import combine_tracks
+    a = np.array([[1, 0, NODATA, NODATA]], dtype=np.uint8)
+    b = np.array([[0, NODATA, 1, NODATA]], dtype=np.uint8)
+    assert combine_tracks([a, b]).tolist() == [[1, 0, 1, NODATA]]
+
+
+def test_area_km2_synthetic_raster():
+    from sar_flood.area import area_km2
+    m = np.zeros((100, 100), dtype=np.uint8)
+    m[:10, :10] = 1                       # 100 flood pixels
+    m[-1, :] = NODATA                     # 100 no-data pixels
+    k2 = np.ones(m.shape)
+    assert area_km2(m, 1, 900.0, k2) == pytest.approx(0.09)          # 100 * 900 m²
+    assert area_km2(m, None, 900.0, k2) == pytest.approx(9900 * 900 / 1e6)
+    assert area_km2(m, 1, 900.0, k2 * 1.002) == pytest.approx(0.09 / 1.002)  # scale correction
+
+
+def test_areal_scale_is_one_near_central_meridian_and_larger_away():
+    from rasterio.transform import from_origin
+    from sar_flood.area import areal_scale_rows
+    # UTM 44N central meridian 81°E is easting 500000; k0² = 0.9996² there.
+    k = areal_scale_rows(from_origin(500000, 1250000, 30, 30), "EPSG:32644", 20, 20)
+    assert k[0, 0] == pytest.approx(0.9996 ** 2, abs=1e-5)
+    far = areal_scale_rows(from_origin(150000, 1250000, 30, 30), "EPSG:32644", 20, 20)
+    assert far[0, 0] > k[0, 0]
