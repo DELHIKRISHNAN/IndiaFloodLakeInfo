@@ -56,3 +56,23 @@ EXPORT_BYTES_PER_PIXEL = 4 * len(S1_BANDS)  # float32 per band, before GeoTIFF c
 EVENTS_CSV = Path("ingestion/data/historical_flood_events.csv")
 RESULTS_DIR = Path("sar_flood/results")
 RAW_SAR_DIR = Path("data/raw/sar")  # downloaded GeoTIFFs go here (git-ignored)
+
+# --- Phase 2: classical flood detection --------------------------------------------------------
+# The 10 m exports are averaged in LINEAR power over 3x3 blocks to 30 m. This is a "multilook"
+# step (it already reduces speckle), keeps one image at ~140 MB in RAM on a 16 GB laptop, and
+# matches the 30 m grid of the JRC water and SRTM layers below.
+PROCESS_BLOCK = 3                       # 10 m pixels per side of a 30 m block
+PROCESS_SCALE_M = EXPORT_SCALE_M * PROCESS_BLOCK
+LEE_WINDOW = 5                          # Lee speckle filter window, in 30 m pixels
+OTSU_DB_RANGE = (-30.0, 0.0)            # histogram range (dB) used to pick the Otsu threshold
+CHANGE_DB = -3.0                        # post minus pre VV must drop by at least 3 dB
+# Permanent water: JRC Global Surface Water v1.4 'seasonality' = months per year with water
+# (1984-2021). Pixels with water in >= 10 months are treated as normal river/reservoir, not flood.
+JRC_GSW_ASSET = "JRC/GSW1_4/GlobalSurfaceWater"
+PERMANENT_WATER_MIN_MONTHS = 10
+# Steep terrain: radar shadow on slopes looks dark like water. Slope from SRTM 1 arc-second DEM.
+DEM_ASSET = "USGS/SRTMGL1_003"
+SLOPE_MAX_DEG = 5.0
+ANCILLARY_TIF = RAW_SAR_DIR / "ancillary" / "permwater_slope_30m.tif"   # downloaded, gitignored
+MASK_DIR = RESULTS_DIR / "masks"        # flood masks (small uint8 GeoTIFFs, committed)
+PREVIEW_DIR = RESULTS_DIR / "previews"
