@@ -1,0 +1,138 @@
+[
+  {
+    "name": "S1_CAU-2018-07_D092_pre_20180711",
+    "task_id": "XF4V4DIIHCZQH3OBUEQLN7DM"
+  },
+  {
+    "name": "S1_CAU-2018-07_D092_post_20180723",
+    "task_id": "XYESQLVAUBCECVLJTREANSD4"
+  },
+  {
+    "name": "S1_CAU-2018-07_D165_pre_20180716",
+    "task_id": "YQR76DXQSNYKSSOLB6P2UQ4A"
+  },
+  {
+    "name": "S1_CAU-2018-07_D165_post_20180728",
+    "task_id": "NBGCES4CSNALFUYDZDAWYCGZ"
+  },
+  {
+    "name": "S1_CAU-2018-08_D092_pre_20180804",
+    "task_id": "7ODFJZ3DT6RSSKIPO457W4ZU"
+  },
+  {
+    "name": "S1_CAU-2018-08_D092_post_20180816",
+    "task_id": "EPMW5NA2UGZOO43KTAIQTWQ6"
+  },
+  {
+    "name": "S1_CAU-2018-08_D165_pre_20180809",
+    "task_id": "IDULONAVUGLSHUP44HH2U72M"
+  },
+  {
+    "name": "S1_CAU-2018-08_D165_post_20180821",
+    "task_id": "N3NMHX5LK5AI36OPV2HBYO7I"
+  },
+  {
+    "name": "S1_CAU-2019-08_D092_pre_20190730",
+    "task_id": "BXVTNN2STED6AMGD5VDEIZX4"
+  },
+  {
+    "name": "S1_CAU-2019-08_D092_post_20190811",
+    "task_id": "HIB6EPTR5IFSCEIKWF2C4ICB"
+  },
+  {
+    "name": "S1_CAU-2019-08_D165_pre_20190729",
+    "task_id": "C33XH2JYEE3EYUCSCINZZDH6"
+  },
+  {
+    "name": "S1_CAU-2019-08_D165_post_20190810",
+    "task_id": "E42Y44G74FXOZ2THPMNCO3W4"
+  },
+  {
+    "name": "S1_CAU-2021-11A_D092_pre_20211023",
+    "task_id": "YJXLEDDJ5QGGFFJ6KNVMJSMR"
+  },
+  {
+    "name": "S1_CAU-2021-11A_D092_post_20211116",
+    "task_id": "UV7X7XBTR2USILS5T75Y5BAR"
+  },
+  {
+    "name": "S1_CAU-2021-11A_D165_pre_20211028",
+    "task_id": "E73TUXHNDAXHUCAA5ZZI6MRP"
+  },
+  {
+    "name": "S1_CAU-2021-11A_D165_post_20211109",
+    "task_id": "2GPK6CVL7TPVXPWBE2OCMNZA"
+  },
+  {
+    "name": "S1_CAU-2021-11B_D092_pre_20211116",
+    "task_id": "F3DEURRGOE7IBDCERQMMBCML"
+  },
+  {
+    "name": "S1_CAU-2021-11B_D092_post_20211128",
+    "task_id": "7XXVGNVCPPWFBVUU27FR445R"
+  },
+  {
+    "name": "S1_CAU-2021-11B_D165_pre_20211121",
+    "task_id": "D2YWKJ7FK5BN5DXWXLXNSGT5"
+  },
+  {
+    "name": "S1_CAU-2021-11B_D165_post_20211203",
+    "task_id": "SAD5DSDDVXCDT2J3SBMOZ5FL"
+  },
+  {
+    "name": "S1_CAU-2022-07_D092_pre_20220714",
+    "task_id": "4RAHKY6B6SIGUBJAU4AAXVL5"
+  },
+  {
+    "name": "S1_CAU-2022-07_D092_post_20220726",
+    "task_id": "LAVTSECTLIPZSSITPXTFVNUC"
+  },
+  {
+    "name": "S1_CAU-2022-07_D165_pre_20220707",
+    "task_id": "OZM2BYPPF7VZMZ65BLZYBZVA"
+  },
+  {
+    "name": "S1_CAU-2022-07_D165_post_20220719",
+    "task_id": "FNRAVDUZX2PHS7GK5M4GTUUX"
+  },
+  {
+    "name": "S1_CAU-2022-08_D092_pre_20220726",
+    "task_id": "7OITESGGXEVNLW6SAX7YUC2A"
+  },
+  {
+    "name": "S1_CAU-2022-08_D092_post_20220819",
+    "task_id": "BSIQT3NSWC6WZGLCPSBNSDON"
+  },
+  {
+    "name": "S1_CAU-2022-08_D165_pre_20220731",
+    "task_id": "I6TNIB4RTU4XQMR4LQMIOLXZ"
+  },
+  {
+    "name": "S1_CAU-2022-08_D165_post_20220812",
+    "task_id": "MUU6UUXEKZJJUG4VK2CKXH6Z"
+  },
+  {
+    "name": "S1_CAU-2022-10_D092_pre_20221006",
+    "task_id": "HCEHTDB77Y6K5WCHOYJJWHVY"
+  },
+  {
+    "name": "S1_CAU-2022-10_D092_post_20221030",
+    "task_id": "KSS5GSHCRG6255FW3Y6NFQFW"
+  },
+  {
+    "name": "S1_CAU-2022-10_D165_pre_20221011",
+    "task_id": "SIFPGXPIK2ZC3B5QCLZ6ECR5"
+  },
+  {
+    "name": "S1_CAU-2022-10_D165_post_20221023",
+    "task_id": "Z2FKIBXHCN64JIWA2CBOIA77"
+  },
+  {
+    "name": "S1_CAU-2024-07_D165_pre_20240720",
+    "task_id": "TN2TLZPT4QDWMPD6QVJH7UU5"
+  },
+  {
+    "name": "S1_CAU-2024-07_D165_post_20240801",
+    "task_id": "JNIM6CC34J34CT3E64KFTZGG"
+  }
+]

@@ -8,6 +8,7 @@ event is dropped silently.
 Usage (from the project root):
     python -m sar_flood.gee_export              # report only (no Drive usage)
     python -m sar_flood.gee_export --export     # also start Google Drive export tasks
+    python -m sar_flood.gee_export --status     # state of started exports
 """
 from __future__ import annotations
 
@@ -180,11 +181,25 @@ def _ids_for(aoi: ee.Geometry, day: date, orbit_pass: str, rel: int) -> list[str
     return [i for a in acqs if a.track == (orbit_pass, rel) for i in a.image_ids]
 
 
+def export_status() -> dict:
+    """Count the states of the tasks listed in results/export_tasks.json and list any failures."""
+    ee.Initialize(project=config.EE_PROJECT)
+    ids = {t["task_id"]: t["name"] for t in json.loads((config.RESULTS_DIR / "export_tasks.json").read_text(encoding="utf-8"))}
+    states = [s for s in ee.data.getTaskList() if s["id"] in ids]
+    counts: dict[str, int] = {}
+    for s in states:
+        counts[s["state"]] = counts.get(s["state"], 0) + 1
+    failed = [{"name": ids[s["id"]], "error": s.get("error_message")} for s in states if s["state"] in ("FAILED", "CANCELLED")]
+    return {"tasks": len(ids), "found": len(states), "states": counts, "failed": failed}
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--export", action="store_true", help="start Google Drive export tasks")
+    parser.add_argument("--status", action="store_true", help="show the state of previously started exports")
     args = parser.parse_args()
-    print(json.dumps(run(export=args.export), indent=2, default=str))
+    result = export_status() if args.status else run(export=args.export)
+    print(json.dumps(result, indent=2, default=str))
 
 
 if __name__ == "__main__":
