@@ -23,7 +23,7 @@ import rasterio
 
 from sar_flood import config
 from sar_flood.preprocess import lee_filter, linear_to_db, load_scene
-from sar_flood.threshold import NODATA, flood_mask, otsu_threshold
+from sar_flood.threshold import NODATA, flood_mask, otsu_threshold, tiled_otsu_threshold
 
 NAME_RE = re.compile(r"^S1_(?P<event>.+)_(?P<track>[AD]\d{3})_(?P<kind>pre|post)_(?P<day>\d{8})$")
 
@@ -45,7 +45,13 @@ def vv_db(name: str):
 
 
 def save_preview(path, pre, post, mask, title) -> None:
-    s = 4  # show every 4th pixel (120 m) to keep PNGs small
+    # Crop to the rows/cols that hold data so the river is not a thin line in a big empty frame.
+    rows_ok = np.where((mask != NODATA).any(axis=1))[0]
+    cols_ok = np.where((mask != NODATA).any(axis=0))[0]
+    if rows_ok.size:
+        sl = (slice(rows_ok[0], rows_ok[-1] + 1), slice(cols_ok[0], cols_ok[-1] + 1))
+        pre, post, mask = pre[sl], post[sl], mask[sl]
+    s = 2  # show every 2nd pixel (60 m) to keep PNGs small
     fig, ax = plt.subplots(1, 3, figsize=(15, 4.2), constrained_layout=True)
     for a, img, t in ((ax[0], pre, "pre VV (dB)"), (ax[1], post, "post VV (dB)")):
         im = a.imshow(img[::s, ::s], cmap="gray", vmin=-25, vmax=0)
@@ -77,7 +83,10 @@ def main() -> None:
         post, _, _ = vv_db(names["post"])
         if transform != anc_transform or pre.shape != permanent.shape:
             raise ValueError(f"{event} {track}: grid differs from ancillary layer")
-        thr = otsu_threshold(post, config.OTSU_DB_RANGE)
+        thr_global = otsu_threshold(post, config.OTSU_DB_RANGE)   # kept only for comparison
+        thr, kept, tested = tiled_otsu_threshold(post, config.OTSU_DB_RANGE, config.OTSU_TILE_PX,
+                                                 config.OTSU_TILE_MIN_VALID, config.OTSU_ETA_MIN,
+                                                 config.OTSU_MIN_CLASS_FRACTION)
         mask = flood_mask(post, pre, thr, config.CHANGE_DB, permanent, steep)
         # Same rules without the exclusions, to count what each exclusion removed.
         raw = flood_mask(post, pre, thr, config.CHANGE_DB, np.zeros_like(permanent), np.zeros_like(steep)) == 1
@@ -89,7 +98,8 @@ def main() -> None:
                      f"{event} {track}: pre {names['pre'][-8:]} / post {names['post'][-8:]}, Otsu {thr:.2f} dB")
         rows.append({
             "event_id": event, "track": track, "pre_scene": names["pre"], "post_scene": names["post"],
-            "otsu_threshold_db": round(thr, 3), "change_db": config.CHANGE_DB,
+            "otsu_threshold_db": round(thr, 3), "otsu_method": "tiled" if kept else "global_fallback",
+            "otsu_tiles_kept": kept, "otsu_tiles_tested": tested, "otsu_global_db": round(thr_global, 3), "change_db": config.CHANGE_DB,
             "valid_px": int((mask != NODATA).sum()), "flood_px": int((mask == 1).sum()),
             "removed_permanent_water_px": int((raw & permanent).sum()),
             "removed_steep_px": int((raw & steep & ~permanent).sum()),

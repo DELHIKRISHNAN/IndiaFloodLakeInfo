@@ -47,3 +47,46 @@ def flood_mask(post_db: np.ndarray, pre_db: np.ndarray, water_threshold_db: floa
     out[flood] = 1
     out[~valid] = NODATA
     return out
+
+
+def _split_stats(v: np.ndarray, t: float) -> tuple[float, float]:
+    """Otsu separability eta and smaller-class fraction for values v split at t.
+
+    eta = between-class variance / total variance (0..1). Splitting a single Gaussian at its
+    mean gives eta = 2/pi ~ 0.64, so a high eta means two genuinely separate groups.
+    """
+    a, b = v[v < t], v[v >= t]
+    if a.size < 2 or b.size < 2 or v.var() == 0:
+        return 0.0, 0.0
+    wa, wb = a.size / v.size, b.size / v.size
+    eta = wa * wb * (a.mean() - b.mean()) ** 2 / v.var()
+    return float(eta), min(wa, wb)
+
+
+def tiled_otsu_threshold(img: np.ndarray, value_range: tuple[float, float], tile: int,
+                         min_valid: float, eta_min: float, min_class_fraction: float
+                         ) -> tuple[float, int, int]:
+    """Otsu computed only on tiles that are clearly bimodal (water + land).
+
+    A tile is kept when it is at least `min_valid` finite, its own Otsu split gives
+    separability eta >= `eta_min`, and the smaller class holds >= `min_class_fraction` of its pixels.
+    The returned threshold is Otsu on all pixels of the kept tiles pooled together.
+    Returns (threshold, tiles_kept, tiles_tested). If no tile qualifies, falls back to the
+    global Otsu and tiles_kept is 0 (so the caller can report the fallback).
+    """
+    kept: list[np.ndarray] = []
+    tested = 0
+    h, w = img.shape
+    for r in range(0, h - tile + 1, tile):
+        for c in range(0, w - tile + 1, tile):
+            t = img[r:r + tile, c:c + tile]
+            v = np.clip(t[np.isfinite(t)], *value_range)
+            if v.size < min_valid * tile * tile:
+                continue
+            tested += 1
+            d, frac = _split_stats(v, otsu_threshold(v, value_range))
+            if d >= eta_min and frac >= min_class_fraction:
+                kept.append(v)
+    if not kept:
+        return otsu_threshold(img, value_range), 0, tested
+    return otsu_threshold(np.concatenate(kept), value_range), len(kept), tested

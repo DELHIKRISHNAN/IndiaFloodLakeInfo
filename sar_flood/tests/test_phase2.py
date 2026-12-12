@@ -69,3 +69,23 @@ def test_scene_name_strips_only_tile_suffix():
     assert scene_name("S1_CAU-2018-07_D092_pre_20180711-0000000000-0000023296.tif") == \
         "S1_CAU-2018-07_D092_pre_20180711"
     assert scene_name("S1_CAU-2018-07_D092_pre_20180711.tif") == "S1_CAU-2018-07_D092_pre_20180711"
+
+
+
+def test_tiled_otsu_finds_water_threshold_when_water_is_rare():
+    from sar_flood.threshold import tiled_otsu_threshold
+    rng = np.random.default_rng(2)
+    img = rng.normal(-9, 2.5, (400, 400))           # mostly land with texture
+    img[:100, :50] = rng.normal(-22, 1.5, (100, 50))  # ~3% water, all in one tile
+    t, kept, tested = tiled_otsu_threshold(img, (-30, 0), 100, 0.5, 0.8, 0.1)
+    assert kept == 1 and tested == 16
+    assert -19 < t < -12
+
+
+def test_tiled_otsu_falls_back_when_no_bimodal_tile():
+    from sar_flood.threshold import tiled_otsu_threshold
+    rng = np.random.default_rng(3)
+    img = rng.normal(-9, 2.5, (200, 200))
+    t, kept, tested = tiled_otsu_threshold(img, (-30, 0), 100, 0.5, 0.8, 0.1)
+    assert kept == 0 and tested == 4
+    assert t == otsu_threshold(img, (-30, 0))

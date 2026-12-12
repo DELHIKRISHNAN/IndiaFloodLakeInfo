@@ -76,3 +76,9 @@ SLOPE_MAX_DEG = 5.0
 ANCILLARY_TIF = RAW_SAR_DIR / "ancillary" / "permwater_slope_30m.tif"   # downloaded, gitignored
 MASK_DIR = RESULTS_DIR / "masks"        # flood masks (small uint8 GeoTIFFs, committed)
 PREVIEW_DIR = RESULTS_DIR / "previews"
+# Tile-based Otsu: only tiles whose histogram is clearly two-peaked (water + land) set the threshold.
+OTSU_TILE_PX = 100                      # 100 x 100 px at 30 m = 3 km tiles
+OTSU_TILE_MIN_VALID = 0.5               # tile must be at least half valid (inside AOI + footprint)
+OTSU_ETA_MIN = 0.8                      # Otsu separability (between/total variance); one Gaussian
+                                        # gives 2/pi = 0.64, a clean water+land mix ~0.9
+OTSU_MIN_CLASS_FRACTION = 0.1           # each side of the split must hold >= 10% of tile pixels
