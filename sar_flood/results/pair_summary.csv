@@ -1,0 +1,10 @@
+event_id,exportable_tracks,combined_aoi_coverage,usable,reasons_if_unusable
+CAU-2018-07,2,1.0,True,
+CAU-2018-08,2,1.0,True,
+CAU-2019-08,2,1.0,True,
+CAU-2021-11A,2,1.0,True,
+CAU-2021-11B,2,1.0,True,
+CAU-2022-07,2,1.0,True,
+CAU-2022-08,2,1.0,True,
+CAU-2022-10,2,1.0,True,
+CAU-2024-07,1,0.4636,True,
