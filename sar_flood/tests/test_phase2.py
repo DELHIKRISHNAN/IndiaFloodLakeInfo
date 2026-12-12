@@ -89,3 +89,42 @@ def test_tiled_otsu_falls_back_when_no_bimodal_tile():
     t, kept, tested = tiled_otsu_threshold(img, (-30, 0), 100, 0.5, 0.8, 0.1)
     assert kept == 0 and tested == 4
     assert t == otsu_threshold(img, (-30, 0))
+
+
+# --- Phase 3: Sen1Floods11 normalisation and Cauvery chips ---------------------------------------
+import json
+from pathlib import Path
+
+from sar_flood.model import normalize as N
+
+NOTEBOOK = Path(__file__).resolve().parents[1] / "notebooks" / "sar_unet_sen1floods11.ipynb"
+
+
+def test_normalize_matches_official_formula():
+    x = np.zeros((2, 2, 2), dtype=np.float32)
+    x[0] = -50.0                     # clip floor -> 0 after rescale
+    x[1] = 5.0                       # above clip ceiling 1 -> 1 after rescale
+    x[1, 0, 0] = np.nan              # nan_to_num -> 0 dB -> 50/51
+    out = N.normalize_s1(x)
+    assert np.allclose(out[0], (0 - N.MEAN[0]) / N.STD[0])
+    assert np.allclose(out[1, 1, 1], (1 - N.MEAN[1]) / N.STD[1])
+    assert np.isclose(out[1, 0, 0], (50 / 51 - N.MEAN[1]) / N.STD[1])
+
+
+def test_label_to_target_ignores_nodata():
+    assert N.label_to_target(np.array([-1, 0, 1])).tolist() == [N.IGNORE_INDEX, 0, 1]
+
+
+def test_notebook_constants_match_module():
+    src = "".join(c["source"] for c in json.loads(NOTEBOOK.read_text(encoding="utf-8"))["cells"])
+    for line in (f"CLIP_DB = {N.CLIP_DB}", f"MEAN = {N.MEAN}", f"STD = {N.STD}",
+                 f"IGNORE_INDEX = {N.IGNORE_INDEX}", f"CLASS_WEIGHTS = {N.CLASS_WEIGHTS}"):
+        assert line in src, line
+
+
+def test_chip_origins_keeps_only_valid_chips():
+    from sar_flood.chips import chip_origins
+    valid = np.zeros((8, 12), dtype=bool)
+    valid[:4, 4:8] = True                     # chip (0,4) fully valid
+    valid[4, 0] = True                        # chip (4,0) only 1/16 valid
+    assert chip_origins(valid, chip=4, min_valid=0.2) == [(0, 4)]
