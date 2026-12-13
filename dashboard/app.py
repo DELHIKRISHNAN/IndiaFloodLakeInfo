@@ -14,6 +14,7 @@ import streamlit as st
 
 DB_PATH = Path("lakehouse/warehouse/indiafloodlake.duckdb")
 RESULTS_DIR = Path("experiments/results")
+SAR_RESULTS_DIR = Path("sar_flood/results")
 
 st.set_page_config(
     page_title="IndiaFloodLake — Gold Warehouse Explorer",
@@ -84,8 +85,9 @@ min_date, max_date = date_bounds[0], date_bounds[1]
 date_range = st.sidebar.date_input("Date Range", value=(min_date, max_date), min_value=min_date, max_value=max_date)
 start_date, end_date = (date_range[0], date_range[1]) if isinstance(date_range, tuple) and len(date_range) == 2 else (min_date, max_date)
 
-tab_overview, tab_rain, tab_rivers, tab_events, tab_bench = st.tabs(
-    ["Warehouse Overview", "Basin Rainfall", "River Gauges", "Flood Events & Lag", "Measured Experiments"]
+tab_overview, tab_rain, tab_rivers, tab_events, tab_sar, tab_bench = st.tabs(
+    ["Warehouse Overview", "Basin Rainfall", "River Gauges", "Flood Events & Lag", "SAR Flood Extent",
+     "Measured Experiments"]
 )
 
 with tab_overview:
@@ -213,6 +215,40 @@ with tab_events:
         )
     else:
         st.dataframe(events_df, use_container_width=True, hide_index=True)
+
+with tab_sar:
+    st.subheader("Sentinel-1 Flood Extent per Event (`gold_event_flood_extent`)")
+    if "gold_event_flood_extent" not in existing_tables:
+        st.info("Run `python -m sar_flood.area` and then `dbt build` to create `gold_event_flood_extent`.")
+    else:
+        sar_df = query_df(conn, "SELECT * FROM gold_event_flood_extent ORDER BY start_date")
+        st.dataframe(sar_df, use_container_width=True, hide_index=True)
+        st.caption(
+            "Classical SAR method (Lee + tile Otsu + change detection, minus JRC permanent water and "
+            "steep slopes). Post images are often after the flood peak "
+            "(`sar_post_within_event_dates`); CAU-2024-07 covers ~46% of the river AOI. "
+            "Model scores: `sar_flood/results/metrics.json`."
+        )
+        events_with_sar = sar_df.loc[sar_df["flooded_area_km2"].notna(), "event_id"].tolist()
+        if events_with_sar:
+            import pydeck as pdk
+
+            ev = st.selectbox("Event", events_with_sar, index=len(events_with_sar) - 1)
+            poly_path = SAR_RESULTS_DIR / "flood_polygons" / f"{ev}.geojson"
+            aoi_path = SAR_RESULTS_DIR / "aoi_cauvery_river.geojson"
+            layers = []
+            if aoi_path.exists():
+                layers.append(pdk.Layer("GeoJsonLayer", json.loads(aoi_path.read_text(encoding="utf-8")),
+                                        stroked=True, filled=False, get_line_color=[90, 90, 90],
+                                        line_width_min_pixels=1))
+            if poly_path.exists():
+                layers.append(pdk.Layer("GeoJsonLayer", json.loads(poly_path.read_text(encoding="utf-8")),
+                                        stroked=False, filled=True, get_fill_color=[31, 95, 191, 200]))
+            else:
+                st.info(f"Polygons not found (`{poly_path}`); run `python -m sar_flood.area`.")
+            st.pydeck_chart(pdk.Deck(layers=layers, map_style=None,
+                                     initial_view_state=pdk.ViewState(latitude=11.3, longitude=78.8, zoom=8)))
+            st.caption("Blue: mapped flood water (specks < 4 pixels removed for display). Grey line: river AOI.")
 
 with tab_bench:
     st.subheader("Measured Experiment Outputs (`experiments/results/*.json`)")

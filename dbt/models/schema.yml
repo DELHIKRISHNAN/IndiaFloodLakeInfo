@@ -43,6 +43,29 @@ models:
       - name: end_date
         tests: [not_null]
 
+  - name: stg_sar_flood_area
+    description: "Sentinel-1 flooded area per event (scope EVENT) and per track, from python -m sar_flood.area."
+    tests:
+      - unique:
+          column_name: "event_id || '|' || scope"
+    columns:
+      - name: event_id
+        tests:
+          - not_null
+          - relationships:
+              to: ref('stg_flood_events')
+              field: event_id
+      - name: scope
+        tests: [not_null]
+      - name: flooded_area_km2
+        tests: [not_null]
+      - name: observed_area_km2
+        tests: [not_null]
+      - name: crs
+        tests:
+          - accepted_values:
+              values: ['EPSG:32644']
+
   # ==========================================
   # GOLD LAYER (STAR SCHEMA DIMENSIONS & FACTS)
   # ==========================================
@@ -131,4 +154,12 @@ models:
       - name: event_id
         tests: [not_null]
       - name: station_id
+        tests: [not_null]
+
+  - name: gold_event_flood_extent
+    description: "One row per Cauvery flood event: Sentinel-1 flooded km2 next to rainfall and gauge peaks."
+    columns:
+      - name: event_id
+        tests: [not_null, unique]
+      - name: start_date
         tests: [not_null]
